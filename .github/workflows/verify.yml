@@ -2,25 +2,32 @@ name: Verify macro indicators
 
 on:
   schedule:
-    # 19:30 UTC = 3:30pm EDT / 2:30pm EST — moved earlier from the original
-    # 21:30 UTC slot (2026-09-16) because GitHub's own scheduled-workflow
-    # queue has been running this job ~2-2.5 hours late every weekday
-    # (confirmed: Sep 14 fired at 23:56 UTC, Sep 15 at 23:35 UTC, both
-    # against a 21:30 UTC target) — well past the ~21:00-22:00 UTC window
-    # The Listening Post's own report-drafting pass checks this data.
-    # 19:30 UTC banks real margin against that delay on both EDT and EST
-    # (no seasonal adjustment needed — see note below) while still running
-    # comfortably after the 4:00pm ET market close either way:
-    # 19:30 UTC is 3:30pm EDT and 2:30pm EST, both before the close, but
-    # the underlying Yahoo Finance data it reads is the *previous* trading
-    # day's already-settled close by the time this runs, so pre-close
-    # timing here does not create a stale-quote risk the way it would if
-    # this were trying to catch same-day intraday data.
-    - cron: "30 19 * * 1-5"
-  workflow_dispatch: {}   # lets you trigger a run manually from the Actions tab
+    # Changed 8 December 2026. The job used to run at 19:30 UTC, before the
+    # 21:00 UTC (4pm New York) close, and took Yahoo's latest price, so a run
+    # on time recorded a mid-session figure (3 December: S&P 500 7,399.30;
+    # the close was 7,405.98). GitHub also starts scheduled runs hours late
+    # (most nights since mid-November between midnight and 09:00 UTC).
+    #
+    # Now the script reports the last session that has closed, by date, so a
+    # late run still gives the right day's closes. The main path is
+    # workflow_dispatch: The Listening Post's 5:48pm New York build starts
+    # this job itself and waits for it. These scheduled runs are a backup.
+    # 21:20 UTC is 4:20pm EST / 5:20pm EDT; 23:50 UTC is a second try.
+    - cron: "20 21 * * 1-5"
+    - cron: "50 23 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      session_date:
+        description: "Recompute a past session (YYYY-MM-DD). Leave empty for the last session that has closed. A past session is written to data/closes/ only."
+        required: false
+        default: ""
 
 permissions:
   contents: write
+
+concurrency:
+  group: verify-indicators
+  cancel-in-progress: false
 
 jobs:
   verify:
@@ -35,16 +42,20 @@ jobs:
       - name: Run verification
         env:
           TWELVE_DATA_API_KEY: ${{ secrets.TWELVE_DATA_API_KEY }}
+          SESSION_DATE: ${{ inputs.session_date }}
         run: python3 verify_indicators.py
 
       - name: Commit result
         run: |
           git config user.name "listening-post-verifier"
           git config user.email "actions@users.noreply.github.com"
-          git add data/latest.json
+          git add data/latest.json data/closes
           if git diff --cached --quiet; then
-            echo "No change in data/latest.json — nothing to commit."
+            echo "No change in data — nothing to commit."
           else
-            git commit -m "Update macro indicators verification $(date -u +%Y-%m-%d)"
-            git push
+            git commit -m "Update macro indicators $(date -u +%Y-%m-%dT%H:%MZ)"
+            for attempt in 1 2 3; do
+              git pull --rebase origin main && git push && break
+              sleep 5
+            done
           fi

@@ -1,387 +1,416 @@
 #!/usr/bin/env python3
 """
-verify_indicators.py — The Listening Post's Macro Indicators data-verification job.
+verify_indicators.py — closing prices for The Listening Post's Macro
+Indicators table.
 
-Purpose (per the report's methodology charter, v0.42/v0.44): market closing
-levels printed in the Macro Indicators table have been wrong three separate
-times because a human-in-the-loop (an LLM doing WebFetch/WebSearch) had to
-transcribe a number off a news page and eyeball whether a second source
-"agreed." This script removes that step for the rows that are plain daily
-market closes: it fetches each row from two independent, keyless public data
-providers, compares the figures to a disclosed tolerance, and writes a
-structured, audited result — no narrative page, no transcription, no
-"looked about right."
+What changed on 8 December 2026, and why
+----------------------------------------
+Max replied to Issue 84 (7 December 2026): "Its unacceptable that you
+continue to mistake trading numbers ... Send me a report explaining your
+mistake and the systematic changes you've made to foreclose it from
+recurring." The cause was in this job:
 
-This script is meant to run on a schedule via GitHub Actions (see
-.github/workflows/verify.yml), NOT inside the Listening Post's own Claude
-session — that sandbox's network egress is allowlisted to package registries
-only and cannot reach financial data sites directly. GitHub Actions runners
-have normal outbound internet access, so the fetch happens there; the
-Listening Post's scheduled run then just reads the small JSON result this
-job commits back to the repo (via a plain HTTPS fetch of the raw file,
-which is unauthenticated and unrestricted).
+1. The workflow ran at 19:30 UTC, before the 21:00 UTC (4pm New York) close,
+   and GitHub started it at unpredictable times: 20:13 UTC on 3 December
+   (mid-session), but most nights between midnight and 09:00 UTC.
+2. The old fetch took Yahoo's *latest* daily bar. During trading that bar
+   holds the live price. After midnight UTC, futures and FX bars already
+   belong to the next day. So the file carried a mid-session S&P 500
+   (7,399.30 on 3 December; the close was 7,405.98) or next-day prices for
+   oil, gold, the dollar and FX, each labelled as a close.
 
-Rows covered: the recurring, unambiguous daily-close rows (S&P 500, Brent
-crude, gold, DXY, EUR/USD, USD/JPY). Rows that aren't a simple daily close
-(China PMI, US rail carloads, retail sales, AI token demand, the ag index)
-are out of scope for this script and stay on the existing manual-research
-process — there's no equivalent "the" number for those the way there is for
-a market close.
+This version:
+- Works out the session being reported (the last US equity session that has
+  closed, from the S&P 500's own trading calendar) and takes each
+  instrument's figure *for that date*, never "the latest bar".
+- Uses a defined close for each row: the official index close at 4pm New
+  York for the S&P 500 and Nasdaq Composite; the 5pm New York rate for the
+  dollar index and FX (the market's usual daily cut-off); the daily bar for
+  the futures session ending that day for Brent, WTI and gold (see each
+  row's `close_definition`).
+- Refuses a session that has not finished (`session_complete: false`).
+- Gives each row its previous-session close and a year-ago close from the
+  same series, each with its date, so Change and Y/Y never rest on a figure
+  printed in an earlier issue.
+- Can be started on demand (workflow_dispatch) by the 5:48pm New York build,
+  which waits for it, so GitHub's schedule delays no longer matter.
+- `session_date` can be given as an input to recompute a past session. Such
+  runs write only data/closes/<date>.json and leave data/latest.json alone.
 
-Second-source status per row (confirmed live 2026-09-13, not guessed):
-Stooq is blocked outright for GitHub Actions' IP range on every row — this
-was tested with both the original and a browser-like User-Agent, so it
-looks like an IP-level block, not a header/bot-detection one. Where Stooq
-fails, EUR/USD and USD/JPY fall back to Twelve Data (Max's free-tier key,
-using its /eod endpoint so both sides are quoting a daily close, not a
-live snapshot vs. a close) — confirmed working, with small, plausible
-differences. S&P 500, Brent crude, DXY, and gold have no working second
-source right now: the first three because Twelve Data's free plan doesn't
-cover stock indices or true commodities; gold because Yahoo's free API
-only exposes the futures contract (not spot), and Twelve Data's XAU/USD
-IS spot — two genuinely different instruments that will never agree, so
-comparing them isn't a real cross-check and isn't attempted. All four of
-these rows report "SINGLE-SOURCE ONLY" honestly rather than faking a
-comparison.
+Sources: Yahoo Finance's chart API for every row. A second source where a
+like-for-like one is reachable: Twelve Data's hourly series at 5pm New York
+for EUR/USD and USD/JPY (Max's free key; it does not cover indices or
+commodities). Stooq, which refused GitHub's runners on every row since
+September, is no longer called. Rows without a second source say so; the
+Listening Post's build adds a dated published close for them (run steps,
+Step 6, Macro Indicators g).
 
-Output: data/latest.json, containing for each row:
-  - the literal figure returned by each source (never just "agreed")
-  - whether they matched within the disclosed tolerance for that instrument
-  - a plain-English status a human (or an LLM assembling the report) can
-    act on without re-deriving anything.
-
-Exit code is always 0 (a data-source hiccup should not fail the whole CI
-run) — failures are recorded in the JSON, not thrown.
+Output: data/latest.json (the session being reported) and
+data/closes/<session_date>.json (a copy kept per session). The exit code is
+always 0; failures are recorded in the file, not raised.
 """
 
 import json
 import os
 import sys
 import time
-import urllib.request
 import urllib.error
-from datetime import datetime, timezone
+import urllib.parse
+import urllib.request
+from datetime import date, datetime, time as dtime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
-# A real-browser UA string, not a self-identifying bot string. This is a
-# deliberate change (2026-09-13): the first live run showed Stooq rejecting
-# every single row with an identical generic error, which is the signature
-# of either an IP-range block or a UA/bot filter — and the original UA
-# literally contained the word "Verifier," which is exactly the kind of
-# string a bot filter keys on. This alone may not fix an IP-based block, but
-# it's a legitimate, low-cost thing to rule out before assuming the block is
-# unfixable.
+NY = ZoneInfo("America/New_York")
+
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 )
 
-# ---------------------------------------------------------------------------
-# Row configuration.
-#
-# Each row lists two independent sources: a Yahoo Finance chart-API ticker
-# and a Stooq CSV ticker. `decimals` sets the rounding precision used for the
-# match check (this is the "disclosed tolerance," not an eyeballed one, per
-# the charter's v0.42 rule: exact-decimal agreement at a stated precision,
-# not "close enough").
-#
-# NOTE ON TICKER CONFIDENCE: the equity/FX tickers below (^GSPC, EURUSD=X,
-# JPY=X and their Stooq equivalents) are standard, long-stable symbols. The
-# Brent-crude and DXY Stooq codes are the ones I'm least certain of, since I
-# could not test a live network call against Stooq from the sandbox this
-# script was written in (egress there is allowlisted to package registries
-# only — see the module docstring). If a row shows "source_b_error" for
-# brent or dxy on the first live run, that ticker code is the first thing
-# to check and correct.
-# ---------------------------------------------------------------------------
+# Minutes after a session's end before its figure counts as final. Yahoo
+# posts the official index close a few minutes after 4pm.
+SETTLE_MINUTES = 20
+
+# kind:
+#   "index"   official close at 16:00 New York, from the daily bar for the date
+#   "futures" daily bar for the futures session that ends at 17:00 New York
+#             on the date (Globex/NYMEX/COMEX trading day)
+#   "fx"      the rate at 17:00 New York, from Yahoo's hourly bar 16:00-17:00
 ROWS = [
-    {
-        "key": "sp500",
-        "label": "S&P 500",
-        "yahoo_symbol": "%5EGSPC",
-        "stooq_symbol": "^spx",
-        "decimals": 2,
-        # No Twelve Data fallback: confirmed live 2026-09-13 (diagnose_
-        # twelvedata.py) that stock indices aren't reachable on the free
-        # plan. This is the row behind all three historical wrong-print
-        # incidents, and it's still single-source (Yahoo only) — worth
-        # revisiting if a free index source ever turns up.
-    },
-    {
-        "key": "brent_crude",
-        "label": "Brent Crude",
-        "yahoo_symbol": "BZ%3DF",
-        "stooq_symbol": "cb.f",
-        "decimals": 2,
-        # No Twelve Data fallback: confirmed live 2026-09-13 that
-        # commodities (Brent crude, per Twelve Data's own pricing page)
-        # require a paid plan. Single-source (Yahoo only) for now.
-    },
-    {
-        "key": "gold",
-        # Relabeled 2026-09-13 (was "Gold (spot)"). The row had been labeled
-        # "spot" all along while actually sourcing "GC=F," COMEX gold
-        # FUTURES — a real, silent mismatch that only surfaced once a
-        # genuine spot-gold source (Twelve Data's XAU/USD) was tried against
-        # it and showed a consistent ~1.4% gap. Chased two fixes for this,
-        # both dead ends, worth recording so nobody re-tries them:
-        #   1. Guessed Yahoo might have a spot-gold symbol like the FX pairs
-        #      below use ("XAUUSD=X") — confirmed live (via
-        #      diagnose_yahoo_gold.py) that this 404s, and so do "XAU=X" and
-        #      bare "XAUUSD." A candidate called "GOLD" DOES resolve on
-        #      Yahoo, but to a company called Gold.com, Inc. (a ~$48 stock
-        #      price, nowhere near gold's actual price) — a false positive,
-        #      confirmed and rejected, not used.
-        #   2. Conclusion: Yahoo's free chart API doesn't appear to expose a
-        #      real spot-gold quote at all, only the futures contract. So
-        #      Twelve Data's genuine spot price and Yahoo's futures price
-        #      can never be made to agree — they're different instruments
-        #      with a real, structural basis between them, not a
-        #      configuration problem. Running that comparison anyway would
-        #      flag "DISAGREEMENT" every single day regardless of whether
-        #      anything is actually wrong, which would train readers to
-        #      ignore the flag — worse than not cross-checking at all.
-        # So: back to "GC=F," relabeled to say what it actually is, and NO
-        # second source for this row (matches how S&P 500/Brent/DXY are
-        # handled — an honest gap, not a fake cross-check).
-        "label": "Gold (COMEX futures, front-month)",
-        "yahoo_symbol": "GC%3DF",
-        "stooq_symbol": "xauusd",
-        "decimals": 2,
-    },
-    {
-        "key": "dxy",
-        "label": "US Dollar Index (DXY)",
-        "yahoo_symbol": "DX-Y.NYB",
-        "stooq_symbol": "usdx",
-        "decimals": 2,
-        # No Twelve Data fallback: confirmed live 2026-09-13 that the DXY
-        # index isn't reachable on the free plan (HTTPError). No other
-        # free, same-convention second source identified yet — this row
-        # stays single-source (Yahoo) until one is.
-    },
-    {
-        "key": "eurusd",
-        "label": "EUR/USD",
-        "yahoo_symbol": "EURUSD%3DX",
-        "stooq_symbol": "eurusd",
-        "decimals": 4,
-        # Twelve Data fallback — confirmed live 2026-09-13, works on the
-        # free plan. Preferred over the earlier Frankfurter.app fallback:
-        # Frankfurter reports the ECB's once-daily reference fixing, a
-        # different moment than Yahoo's market close, which produced
-        # routine false "disagreement" flags. Twelve Data's forex quote is
-        # a live market rate on the same convention as Yahoo's, so it's a
-        # genuine like-for-like cross-check.
-        "twelvedata_symbol": "EUR/USD",
-    },
-    {
-        "key": "usdjpy",
-        "label": "USD/JPY",
-        "yahoo_symbol": "JPY%3DX",
-        "stooq_symbol": "usdjpy",
-        "decimals": 2,
-        "twelvedata_symbol": "USD/JPY",
-    },
+    {"key": "sp500", "label": "S&P 500", "yahoo": "^GSPC", "kind": "index", "decimals": 2},
+    {"key": "nasdaq_composite", "label": "Nasdaq Composite", "yahoo": "^IXIC", "kind": "index", "decimals": 2},
+    {"key": "brent_crude", "label": "Brent Crude (front-month futures)", "yahoo": "BZ=F", "kind": "futures", "decimals": 2},
+    {"key": "wti_crude", "label": "WTI Crude (front-month futures)", "yahoo": "CL=F", "kind": "futures", "decimals": 2},
+    {"key": "gold", "label": "Gold (COMEX futures, front-month)", "yahoo": "GC=F", "kind": "futures", "decimals": 2},
+    {"key": "dxy", "label": "US Dollar Index (DXY)", "yahoo": "DX-Y.NYB", "kind": "fx", "decimals": 2},
+    {"key": "eurusd", "label": "EUR/USD", "yahoo": "EURUSD=X", "kind": "fx", "decimals": 4, "twelvedata": "EUR/USD"},
+    {"key": "usdjpy", "label": "USD/JPY", "yahoo": "JPY=X", "kind": "fx", "decimals": 2, "twelvedata": "USD/JPY"},
 ]
 
+SESSION_END = {"index": dtime(16, 0), "futures": dtime(17, 0), "fx": dtime(17, 0)}
 
-def _http_get(url, timeout=15):
+CLOSE_DEFINITION = {
+    "index": "Official close at 4pm New York (Yahoo daily bar for the session date).",
+    "futures": "Yahoo daily bar for the futures trading day that ends at 5pm New York on the session date. Check it against the exchange settlement reported by DTN, Dow Jones or CME.",
+    "fx": "Rate at 5pm New York on the session date (close of Yahoo's 4pm-5pm hourly bar).",
+}
+
+TWELVE_DATA_API_KEY = os.environ.get("TWELVE_DATA_API_KEY", "")
+
+
+# ---------------------------------------------------------------------------
+# HTTP and Yahoo helpers
+# ---------------------------------------------------------------------------
+
+def _http_get(url, timeout=20):
     req = urllib.request.Request(
         url,
         headers={
             "User-Agent": USER_AGENT,
-            "Accept": "text/csv,application/json,text/plain,*/*",
+            "Accept": "application/json,text/plain,*/*",
             "Accept-Language": "en-US,en;q=0.9",
-            # A plausible Referer header — some sites treat a request with no
-            # Referer at all as a stronger bot signal than one with one.
-            "Referer": "https://stooq.com/",
         },
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.read().decode("utf-8", errors="replace")
 
 
-def fetch_yahoo_close(symbol):
-    """Returns (close_float, as_of_iso8601_string) from Yahoo's chart API,
-    or raises with a short, specific reason."""
-    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=5d&interval=1d"
-    raw = _http_get(url)
-    data = json.loads(raw)
-    result = data.get("chart", {}).get("result")
+def _epoch(dt):
+    return int(dt.timestamp())
+
+
+def yahoo_chart(symbol, start_dt, end_dt, interval):
+    """Returns (meta, [(start_datetime_utc, close), ...]) for bars that start
+    in [start_dt, end_dt). Bars with a null close are dropped."""
+    url = (
+        "https://query1.finance.yahoo.com/v8/finance/chart/"
+        f"{urllib.parse.quote(symbol)}?period1={_epoch(start_dt)}&period2={_epoch(end_dt)}"
+        f"&interval={interval}&includePrePost=false"
+    )
+    last_exc = None
+    for attempt in range(3):
+        try:
+            data = json.loads(_http_get(url))
+            break
+        except Exception as exc:  # noqa: BLE001
+            last_exc = exc
+            time.sleep(2 + attempt * 3)
+    else:
+        raise ValueError(f"yahoo {symbol}: request failed ({last_exc})")
+    result = (data.get("chart") or {}).get("result")
     if not result:
-        err = data.get("chart", {}).get("error")
-        raise ValueError(f"yahoo: no result (error={err})")
+        raise ValueError(f"yahoo {symbol}: no result (error={(data.get('chart') or {}).get('error')})")
     result = result[0]
-    timestamps = result.get("timestamp") or []
-    closes = (result.get("indicators", {}).get("quote", [{}])[0] or {}).get("close") or []
-    # Walk backwards to the last non-null close (the most recent session
-    # sometimes has a null close if the market is mid-session or the feed
-    # hasn't settled it yet).
-    for ts, close in zip(reversed(timestamps), reversed(closes)):
-        if close is not None:
-            as_of = datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%d")
-            return float(close), as_of
-    raise ValueError("yahoo: no non-null close in range")
+    meta = result.get("meta") or {}
+    stamps = result.get("timestamp") or []
+    closes = ((result.get("indicators") or {}).get("quote") or [{}])[0].get("close") or []
+    bars = [
+        (datetime.fromtimestamp(ts, tz=timezone.utc), float(c))
+        for ts, c in zip(stamps, closes)
+        if c is not None
+    ]
+    return meta, bars
 
 
-def fetch_stooq_close(symbol):
-    """Returns (close_float, as_of_iso8601_string) from Stooq's CSV endpoint,
-    or raises with a short, specific reason."""
-    url = f"https://stooq.com/q/d/l/?s={symbol}&i=d"
-    raw = _http_get(url)
-    lines = [ln for ln in raw.strip().splitlines() if ln.strip()]
-    if len(lines) < 2:
-        raise ValueError(f"stooq: no data rows returned (raw={raw[:120]!r})")
-    header = lines[0].split(",")
-    last = lines[-1].split(",")
-    if "N/D" in last or len(last) < 5:
-        raise ValueError(f"stooq: malformed/no-data row (raw last line={lines[-1]!r})")
-    row = dict(zip(header, last))
-    return float(row["Close"]), row["Date"]
+def trading_date(bar_start_utc, kind):
+    """The trading date a daily bar belongs to, in New York time. A futures
+    trading day starts at 6pm New York the evening before, so a bar that
+    starts at or after 5pm belongs to the next calendar day."""
+    local = bar_start_utc.astimezone(NY)
+    if kind == "futures" and local.time() >= dtime(17, 0):
+        return local.date() + timedelta(days=1)
+    return local.date()
 
 
-TWELVE_DATA_API_KEY = os.environ.get("TWELVE_DATA_API_KEY", "")
+def daily_series(symbol, kind, first_day, last_day):
+    """{trading_date: close} for daily bars between first_day and last_day."""
+    start = datetime.combine(first_day - timedelta(days=2), dtime(0, 0), NY)
+    end = datetime.combine(last_day + timedelta(days=2), dtime(0, 0), NY)
+    meta, bars = yahoo_chart(symbol, start, end, "1d")
+    series = {}
+    for start_utc, close in bars:
+        series[trading_date(start_utc, kind)] = close
+    return meta, bars, series
 
 
-def fetch_twelvedata_quote(symbol):
-    """Returns (close_float, as_of_iso8601_string) from Twelve Data's /eod
-    (end-of-day) endpoint, or raises with a short, specific reason.
+def fx_close_at_5pm(symbol, day):
+    """(close, bar_start_ny) of the hourly bar that ends at 5pm New York on
+    `day`, or the last hourly bar before 5pm if that one is missing."""
+    start = datetime.combine(day, dtime(0, 0), NY)
+    end = datetime.combine(day, dtime(18, 0), NY)
+    _meta, bars = yahoo_chart(symbol, start, end, "1h")
+    cutoff = datetime.combine(day, dtime(17, 0), NY)
+    best = None
+    for start_utc, close in bars:
+        start_ny = start_utc.astimezone(NY)
+        if start_ny < cutoff:
+            best = (close, start_ny)
+    if best is None:
+        raise ValueError(f"yahoo {symbol}: no hourly bar before 5pm New York on {day}")
+    return best
 
-    Deliberately NOT the /quote endpoint: an earlier version of this
-    function used /quote and, on its first live run (2026-09-13, a Sunday),
-    every row came back "DISAGREEMENT" against Yahoo — not because the data
-    was wrong, but because /quote returns a live, right-now snapshot (FX and
-    gold markets had already reopened for the new week) while Yahoo's chart
-    API returns the last COMPLETED trading day's close (Friday's). Two
-    different moments in time, not a real disagreement — the same
-    timing-mismatch failure mode that ruled out Frankfurter.app earlier.
-    /eod is built specifically to answer "what did it close at," the same
-    question Yahoo's feed answers, so the two are actually comparable.
 
-    Requires the TWELVE_DATA_API_KEY repository secret to be set (see
-    .github/workflows/verify.yml) — confirmed live 2026-09-13 (via
-    diagnose_twelvedata.py, against the older /quote endpoint) that Max's
-    free-tier key covers gold (as XAU/USD) and both FX pairs, but NOT stock
-    indices or true commodities — see the ROWS config above for exactly
-    which rows use this fallback. /eod has not been separately confirmed
-    live as of this edit; if it turns out not to be covered on the same
-    plan as /quote, that will show up as a recorded, non-fatal error on
-    source_b in data/latest.json, not a crash — worth checking the next
-    live run for."""
+def previous_weekday(day):
+    day -= timedelta(days=1)
+    while day.weekday() >= 5:
+        day -= timedelta(days=1)
+    return day
+
+
+def weekday_on_or_before(day):
+    while day.weekday() >= 5:
+        day -= timedelta(days=1)
+    return day
+
+
+def year_ago(day):
+    try:
+        return day.replace(year=day.year - 1)
+    except ValueError:  # 29 February
+        return day.replace(year=day.year - 1, day=28)
+
+
+# ---------------------------------------------------------------------------
+# Session being reported
+# ---------------------------------------------------------------------------
+
+def reported_session(now_utc, override=None):
+    """The last US equity session that has closed, from the S&P 500's own
+    daily bars (so weekends and market holidays are handled by the
+    exchange calendar, not by a hand-kept list)."""
+    if override:
+        return date.fromisoformat(override)
+    now_ny = now_utc.astimezone(NY)
+    _meta, _bars, series = daily_series("^GSPC", "index", now_ny.date() - timedelta(days=12), now_ny.date())
+    cutoff = datetime.combine(now_ny.date(), SESSION_END["index"], NY) + timedelta(minutes=SETTLE_MINUTES)
+    done = [d for d in series if d < now_ny.date() or (d == now_ny.date() and now_ny >= cutoff)]
+    if not done:
+        raise ValueError("no completed S&P 500 session in the last 12 days")
+    return max(done)
+
+
+def session_complete(kind, session, now_utc):
+    end = datetime.combine(session, SESSION_END[kind], NY) + timedelta(minutes=SETTLE_MINUTES)
+    return now_utc >= end.astimezone(timezone.utc)
+
+
+# ---------------------------------------------------------------------------
+# Second source (FX only): Twelve Data's hourly bar at 5pm New York
+# ---------------------------------------------------------------------------
+
+def twelvedata_fx_5pm(symbol, day):
     if not TWELVE_DATA_API_KEY:
         raise ValueError("twelvedata: TWELVE_DATA_API_KEY is not set")
-    url = f"https://api.twelvedata.com/eod?symbol={symbol}&apikey={TWELVE_DATA_API_KEY}"
-    raw = _http_get(url)
-    data = json.loads(raw)
-    if not isinstance(data, dict) or "close" not in data:
-        # Twelve Data's error shape is typically {"code": ..., "message": ...}.
+    params = {
+        "symbol": symbol,
+        "interval": "1h",
+        "timezone": "America/New_York",
+        "start_date": f"{day.isoformat()} 16:00:00",
+        "end_date": f"{day.isoformat()} 16:59:00",
+        "apikey": TWELVE_DATA_API_KEY,
+    }
+    url = "https://api.twelvedata.com/time_series?" + urllib.parse.urlencode(params)
+    data = json.loads(_http_get(url))
+    values = data.get("values") if isinstance(data, dict) else None
+    if not values:
         code = data.get("code") if isinstance(data, dict) else "?"
-        message = data.get("message") if isinstance(data, dict) else raw[:150]
-        raise ValueError(f"twelvedata: no close in response (code={code}, message={message})")
-    return float(data["close"]), data.get("datetime")
+        message = data.get("message") if isinstance(data, dict) else str(data)[:150]
+        raise ValueError(f"twelvedata: no 4pm-5pm bar (code={code}, message={message})")
+    bar = values[0]
+    return float(bar["close"]), bar.get("datetime")
 
 
-def verify_row(row):
+# ---------------------------------------------------------------------------
+# One row
+# ---------------------------------------------------------------------------
+
+def pct(a, b):
+    if a is None or b in (None, 0):
+        return None
+    return round((a / b - 1.0) * 100.0, 2)
+
+
+def build_row(row, session, now_utc, log):
+    kind, sym, dp = row["kind"], row["yahoo"], row["decimals"]
     out = {
         "key": row["key"],
         "label": row["label"],
-        "decimals": row["decimals"],
-        "source_a": {"name": "Yahoo Finance", "symbol": row["yahoo_symbol"]},
-        "source_b": {"name": "Stooq", "symbol": row["stooq_symbol"]},
+        "decimals": dp,
+        "kind": kind,
+        "close_definition": CLOSE_DEFINITION[kind],
+        "session_date": session.isoformat(),
+        "session_complete": session_complete(kind, session, now_utc),
+        "source_a": {"name": "Yahoo Finance", "symbol": sym},
+        "source_b": {"name": "none"},
     }
-
-    a_value = a_asof = a_err = None
-    b_value = b_asof = b_err = None
-
+    ya = year_ago(session)
     try:
-        a_value, a_asof = fetch_yahoo_close(row["yahoo_symbol"])
-        out["source_a"]["value"] = a_value
-        out["source_a"]["as_of"] = a_asof
-    except Exception as exc:  # noqa: BLE001 - deliberately broad, recorded not raised
-        a_err = str(exc)
-        out["source_a"]["error"] = a_err
+        if kind in ("index", "futures"):
+            meta, bars, series = daily_series(sym, kind, weekday_on_or_before(ya) - timedelta(days=7), session)
+            out["source_a"]["instrument"] = {
+                k: meta.get(k) for k in ("shortName", "longName", "exchangeName", "instrumentType", "currency")
+                if meta.get(k) is not None
+            }
+            for start_utc, close in bars[-4:]:
+                log.append(f"  {sym} bar start {start_utc:%Y-%m-%d %H:%M} UTC "
+                           f"({start_utc.astimezone(NY):%a %H:%M} NY) -> trading date "
+                           f"{trading_date(start_utc, kind)} close {close}")
+            if session not in series:
+                raise ValueError(f"yahoo {sym}: no daily bar for {session}")
+            close = series[session]
+            earlier = sorted(d for d in series if d < session)
+            prev_day = earlier[-1] if earlier else None
+            ya_days = sorted(d for d in series if d <= ya)
+            ya_day = ya_days[-1] if ya_days else None
+            prev_close = series.get(prev_day) if prev_day else None
+            ya_close = series.get(ya_day) if ya_day else None
+            out["source_a"]["close_time"] = (
+                "16:00 New York" if kind == "index" else "futures trading day ending 17:00 New York"
+            )
+        else:
+            close, bar_ny = fx_close_at_5pm(sym, session)
+            out["source_a"]["close_time"] = f"{(bar_ny + timedelta(hours=1)):%H:%M} New York"
+            prev_day = previous_weekday(session)
+            prev_close, _ = fx_close_at_5pm(sym, prev_day)
+            ya_day = weekday_on_or_before(ya)
+            ya_close, _ = fx_close_at_5pm(sym, ya_day)
+            log.append(f"  {sym} 5pm NY {session}: {close}; prev {prev_day}: {prev_close}; year-ago {ya_day}: {ya_close}")
 
-    try:
-        b_value, b_asof = fetch_stooq_close(row["stooq_symbol"])
-        out["source_b"]["value"] = b_value
-        out["source_b"]["as_of"] = b_asof
-    except Exception as exc:  # noqa: BLE001
-        stooq_err = str(exc)
-        out["source_b"]["error"] = stooq_err
-        b_err = stooq_err
-        # Fallback: only for rows Twelve Data actually covers on Max's free
-        # plan (gold, EUR/USD, USD/JPY — confirmed live 2026-09-13; stock
-        # indices and true commodities are NOT covered, see ROWS above),
-        # try Twelve Data before giving up on a second source entirely.
-        if row.get("twelvedata_symbol"):
-            td_symbol = row["twelvedata_symbol"]
-            try:
-                tb_value, tb_asof = fetch_twelvedata_quote(td_symbol)
-                b_value, b_asof = tb_value, tb_asof
-                out["source_b"] = {
-                    "name": "Twelve Data (fallback — Stooq failed)",
-                    "symbol": td_symbol,
-                    "value": tb_value,
-                    "as_of": tb_asof,
-                    "stooq_error": stooq_err,
-                }
-                b_err = None
-            except Exception as exc2:  # noqa: BLE001
-                b_err = f"stooq: {stooq_err}; twelvedata fallback also failed: {exc2}"
-                out["source_b"]["error"] = b_err
+        out["source_a"]["value"] = round(close, dp)
+        out["source_a"]["as_of"] = session.isoformat()
+        out["close"] = round(close, dp)
+        out["prev_session_date"] = prev_day.isoformat() if prev_day else None
+        out["prev_close"] = round(prev_close, dp) if prev_close is not None else None
+        out["change_pct"] = pct(close, prev_close)
+        out["year_ago_date"] = ya_day.isoformat() if ya_day else None
+        out["year_ago_close"] = round(ya_close, dp) if ya_close is not None else None
+        out["yoy_pct"] = pct(close, ya_close)
+    except Exception as exc:  # noqa: BLE001 - recorded, not raised
+        out["source_a"]["error"] = str(exc)
+        out["close"] = None
 
-    b_name = out["source_b"]["name"]
+    if row.get("twelvedata") and out.get("close") is not None:
+        try:
+            b_value, b_dt = twelvedata_fx_5pm(row["twelvedata"], session)
+            out["source_b"] = {
+                "name": "Twelve Data (hourly bar ending 5pm New York)",
+                "symbol": row["twelvedata"],
+                "value": round(b_value, dp),
+                "as_of": b_dt,
+            }
+        except Exception as exc:  # noqa: BLE001
+            out["source_b"] = {"name": "Twelve Data", "symbol": row["twelvedata"], "error": str(exc)}
 
-    if a_value is not None and b_value is not None:
-        a_rounded = round(a_value, row["decimals"])
-        b_rounded = round(b_value, row["decimals"])
-        match = a_rounded == b_rounded
-        out["match"] = match
+    a = out.get("close")
+    b = out["source_b"].get("value")
+    if a is None:
+        out["match"] = None
+        out["status"] = f"FAILED — no figure for {session} ({out['source_a'].get('error')})"
+    elif not out["session_complete"]:
+        out["match"] = None
+        out["status"] = f"NOT COMPLETE — the {session} session has not finished; do not print this as a close"
+    elif b is not None:
+        out["match"] = a == b
         out["status"] = (
-            f"VERIFIED — both sources agree to {row['decimals']} decimal(s): {a_rounded}"
-            if match
-            else f"DISAGREEMENT — Yahoo {a_rounded} vs {b_name} {b_rounded} "
-                 f"(diff {abs(a_rounded - b_rounded):.{row['decimals']}f}); "
-                 f"flag in the memo column, do not silently pick one"
+            f"VERIFIED — Yahoo and Twelve Data agree to {dp} decimal(s): {a}"
+            if a == b
+            else f"DISAGREEMENT — Yahoo {a} vs Twelve Data {b} at the same 5pm New York cut-off"
         )
-    elif a_value is not None:
-        out["match"] = None
-        out["status"] = f"SINGLE-SOURCE ONLY ({b_name} failed: {b_err}) — treat as unconfirmed"
-    elif b_value is not None:
-        out["match"] = None
-        out["status"] = f"SINGLE-SOURCE ONLY (Yahoo failed: {a_err}) — treat as unconfirmed"
     else:
         out["match"] = None
-        out["status"] = f"BOTH SOURCES FAILED (Yahoo: {a_err}; {b_name}: {b_err}) — no figure available"
-
+        out["status"] = "SINGLE-SOURCE (Yahoo) — add a dated published close as the second figure"
     return out
 
 
 def main():
-    results = []
+    now_utc = datetime.now(timezone.utc)
+    override = (os.environ.get("SESSION_DATE") or "").strip() or None
+    log = []
+    try:
+        session = reported_session(now_utc, override)
+    except Exception as exc:  # noqa: BLE001
+        print(f"Could not work out the session: {exc}")
+        return 0
+
+    rows = []
     for row in ROWS:
-        results.append(verify_row(row))
-        time.sleep(1)  # be a polite, low-volume client — one run/day, six rows
+        rows.append(build_row(row, session, now_utc, log))
+        time.sleep(1)
 
     payload = {
-        "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "note": (
-            "Generated by verify_indicators.py via GitHub Actions. Each row's "
-            "source_a/source_b carries the literal figure that source returned "
-            "(or an error) — never just a conclusion. 'match' is true only if "
-            "both sources agree to the row's disclosed decimal precision."
+        "generated_at": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "session_date": session.isoformat(),
+        "session_rule": (
+            "The last US equity session that had closed (4pm New York plus "
+            f"{SETTLE_MINUTES} minutes) when this ran"
+            + (f"; recomputed for {session} on request" if override else "")
+            + "."
         ),
-        "rows": results,
+        "note": (
+            "Each row is that instrument's close for session_date as defined in "
+            "close_definition, never the latest price. Print a row only if "
+            "session_complete is true. change_pct is against prev_close on "
+            "prev_session_date; yoy_pct against year_ago_close on year_ago_date."
+        ),
+        "rows": rows,
     }
 
-    with open("data/latest.json", "w", encoding="utf-8") as f:
+    os.makedirs("data/closes", exist_ok=True)
+    with open(f"data/closes/{session.isoformat()}.json", "w", encoding="utf-8") as f:
         json.dump(payload, f, indent=2)
         f.write("\n")
+    if not override:
+        with open("data/latest.json", "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2)
+            f.write("\n")
 
-    # Human-readable summary in the Action log.
-    for r in results:
-        print(f"{r['label']:24s} {r['status']}")
-
+    print(f"Session reported: {session} (generated {payload['generated_at']})")
+    for r in rows:
+        print(f"{r['label']:36s} close {r.get('close')}  prev {r.get('prev_session_date')} {r.get('prev_close')}  "
+              f"chg {r.get('change_pct')}%  y/y {r.get('year_ago_date')} {r.get('yoy_pct')}%  | {r['status']}")
+    print("Bars read (for checking the date mapping):")
+    for line in log:
+        print(line)
     return 0
 
 
