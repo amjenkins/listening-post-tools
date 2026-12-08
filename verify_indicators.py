@@ -83,8 +83,8 @@ ROWS = [
     {"key": "wti_crude", "label": "WTI Crude (front-month futures)", "yahoo": "CL=F", "kind": "futures", "decimals": 2},
     {"key": "gold", "label": "Gold (COMEX futures, front-month)", "yahoo": "GC=F", "kind": "futures", "decimals": 2},
     {"key": "dxy", "label": "US Dollar Index (DXY)", "yahoo": "DX-Y.NYB", "kind": "fx", "decimals": 2},
-    {"key": "eurusd", "label": "EUR/USD", "yahoo": "EURUSD=X", "kind": "fx", "decimals": 4, "twelvedata": "EUR/USD"},
-    {"key": "usdjpy", "label": "USD/JPY", "yahoo": "JPY=X", "kind": "fx", "decimals": 2, "twelvedata": "USD/JPY"},
+    {"key": "eurusd", "label": "EUR/USD", "yahoo": "EURUSD=X", "kind": "fx", "decimals": 4, "twelvedata": "EUR/USD", "tolerance": 0.0005},
+    {"key": "usdjpy", "label": "USD/JPY", "yahoo": "JPY=X", "kind": "fx", "decimals": 2, "twelvedata": "USD/JPY", "tolerance": 0.05},
 ]
 
 SESSION_END = {"index": dtime(16, 0), "futures": dtime(17, 0), "fx": dtime(17, 0)}
@@ -350,11 +350,16 @@ def build_row(row, session, now_utc, log):
         out["match"] = None
         out["status"] = f"NOT COMPLETE — the {session} session has not finished; do not print this as a close"
     elif b is not None:
-        out["match"] = a == b
+        # FX has no single official close: dealers' 5pm rates differ by a
+        # pip or two. Agreement within `tolerance` (5 pips) confirms the
+        # figure; the printed level is Yahoo's 5pm New York rate.
+        tol = row.get("tolerance", 0)
+        out["tolerance"] = tol
+        out["match"] = abs(a - b) <= tol + 1e-12
         out["status"] = (
-            f"VERIFIED — Yahoo and Twelve Data agree to {dp} decimal(s): {a}"
-            if a == b
-            else f"DISAGREEMENT — Yahoo {a} vs Twelve Data {b} at the same 5pm New York cut-off"
+            f"CONFIRMED — Twelve Data's 5pm rate {b} is within {tol} of Yahoo's; print {a} (5pm New York)"
+            if out["match"]
+            else f"DISAGREEMENT — Yahoo {a} vs Twelve Data {b} at the same 5pm New York cut-off, more than {tol} apart"
         )
     else:
         out["match"] = None
