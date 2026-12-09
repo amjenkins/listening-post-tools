@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-09T05:56:02Z",
+  "generated_at": "2026-12-09T07:58:53Z",
   "session_date": "2026-12-08",
   "session_rule": "The last US equity session that had closed (4pm New York plus 20 minutes) when this ran.",
   "note": "Each row is that instrument's close for session_date as defined in close_definition, never the latest price. Print a row only if session_complete is true. change_pct is against prev_close on prev_session_date; yoy_pct against year_ago_close on year_ago_date.",
