@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-08T22:49:23Z",
+  "generated_at": "2026-12-09T05:56:02Z",
   "session_date": "2026-12-08",
   "session_rule": "The last US equity session that had closed (4pm New York plus 20 minutes) when this ran.",
   "note": "Each row is that instrument's close for session_date as defined in close_definition, never the latest price. Print a row only if session_complete is true. change_pct is against prev_close on prev_session_date; yoy_pct against year_ago_close on year_ago_date.",
@@ -93,19 +93,19 @@
           "currency": "USD"
         },
         "close_time": "futures trading day ending 17:00 New York",
-        "value": 90.72,
+        "value": 90.75,
         "as_of": "2026-12-08"
       },
       "source_b": {
         "name": "none"
       },
-      "close": 90.72,
+      "close": 90.75,
       "prev_session_date": "2026-12-07",
       "prev_close": 89.89,
-      "change_pct": 0.92,
+      "change_pct": 0.96,
       "year_ago_date": "2025-12-08",
       "year_ago_close": 62.49,
-      "yoy_pct": 45.18,
+      "yoy_pct": 45.22,
       "match": null,
       "status": "SINGLE-SOURCE (Yahoo) \u2014 add a dated published close as the second figure"
     },
@@ -127,19 +127,19 @@
           "currency": "USD"
         },
         "close_time": "futures trading day ending 17:00 New York",
-        "value": 82.28,
+        "value": 82.29,
         "as_of": "2026-12-08"
       },
       "source_b": {
         "name": "none"
       },
-      "close": 82.28,
+      "close": 82.29,
       "prev_session_date": "2026-12-07",
       "prev_close": 81.59,
-      "change_pct": 0.85,
+      "change_pct": 0.86,
       "year_ago_date": "2025-12-08",
       "year_ago_close": 58.88,
-      "yoy_pct": 39.74,
+      "yoy_pct": 39.76,
       "match": null,
       "status": "SINGLE-SOURCE (Yahoo) \u2014 add a dated published close as the second figure"
     },
@@ -161,19 +161,19 @@
           "currency": "USD"
         },
         "close_time": "futures trading day ending 17:00 New York",
-        "value": 3783.6,
+        "value": 3797.1,
         "as_of": "2026-12-08"
       },
       "source_b": {
         "name": "none"
       },
-      "close": 3783.6,
+      "close": 3797.1,
       "prev_session_date": "2026-12-07",
       "prev_close": 3784.8,
-      "change_pct": -0.03,
+      "change_pct": 0.32,
       "year_ago_date": "2025-12-08",
       "year_ago_close": 4217.7,
-      "yoy_pct": -10.29,
+      "yoy_pct": -9.97,
       "match": null,
       "status": "SINGLE-SOURCE (Yahoo) \u2014 add a dated published close as the second figure"
     },
