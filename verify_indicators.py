@@ -52,7 +52,6 @@ always 0; failures are recorded in the file, not raised.
 
 import json
 import os
-import re
 import sys
 import time
 import urllib.error
@@ -92,7 +91,7 @@ SESSION_END = {"index": dtime(16, 0), "futures": dtime(17, 0), "fx": dtime(17, 0
 
 CLOSE_DEFINITION = {
     "index": "Official close at 4pm New York (Yahoo daily bar for the session date).",
-    "futures": "Exchange settlement for the session date from CME Group's daily settlements, for the contract Yahoo names. If CME could not be read (settlement_error), Yahoo's daily bar for the futures trading day ending 5pm New York, which on the night can be the last trade rather than the settlement.",
+    "futures": "Yahoo daily bar for the futures trading day that ends at 5pm New York on the session date. Check it against the exchange settlement reported by DTN, Dow Jones or CME.",
     "fx": "Rate at 5pm New York on the session date (close of Yahoo's 4pm-5pm hourly bar).",
 }
 
@@ -212,106 +211,6 @@ def year_ago(day):
 
 
 # ---------------------------------------------------------------------------
-# Exchange settlement for futures rows (added 9 December 2026)
-# ---------------------------------------------------------------------------
-# Why: on the night, Yahoo's daily futures bar holds the last trade, not the
-# exchange settlement. COMEX gold settles at 1:30pm New York and keeps
-# trading. On 8 December the 5:49pm run read February gold at 3,783.60
-# (-0.03%) while the settlement was 3,797.10 (+0.3%, Reuters), so Issue 85
-# left gold out. Yahoo's bar only turned into the settlement hours later.
-# Max asked for this fix on 9 December 2026 ("Make the gold fix").
-#
-# CME publishes each day's settlements on its settlements page; this reads
-# the JSON behind it. The contract month is the one Yahoo names in its
-# shortName ("Gold Feb 27"); where Yahoo names none (Brent), the nearest
-# listed month is used. If CME cannot be read, the row keeps Yahoo's bar
-# and says so in `settlement_error`, and the build looks for a published
-# settlement instead.
-
-CME_PRODUCTS = {
-    "GC=F": {"id": 437, "name": "COMEX Gold"},
-    "CL=F": {"id": 425, "name": "NYMEX WTI Crude Oil"},
-    "BZ=F": {"id": 424, "name": "NYMEX Brent Crude Oil Last Day Financial"},
-}
-
-_MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
-
-
-def _num(text):
-    if text is None:
-        return None
-    t = str(text).strip().replace(",", "")
-    t = re.sub(r"[AB]$", "", t)  # CME marks ask/bid-derived figures with A/B
-    if t in ("", "-", "UNCH"):
-        return 0.0 if t == "UNCH" else None
-    try:
-        return float(t)
-    except ValueError:
-        return None
-
-
-def contract_month(short_name):
-    """'Gold Feb 27' -> 'FEB 27'; None if the name carries no month."""
-    m = re.search(r"\b(" + "|".join(_MONTHS) + r")[a-z]*\s+(\d{2})\b", short_name or "", re.IGNORECASE)
-    return f"{m.group(1).upper()} {m.group(2)}" if m else None
-
-
-def cme_settlement(symbol, short_name, day):
-    """{'month','settle','change','prior_settle','trade_date','url'} for the
-    contract Yahoo names (or the nearest listed month) on `day`."""
-    product = CME_PRODUCTS[symbol]
-    trade_date = day.strftime("%m/%d/%Y")
-    url = (
-        "https://www.cmegroup.com/CmeWS/mvc/Settlements/Futures/Settlements/"
-        f"{product['id']}/FUT?strategy=DEFAULT&tradeDate={urllib.parse.quote(trade_date, safe='')}"
-        f"&pageSize=500&_t={int(time.time() * 1000)}"
-    )
-    req = urllib.request.Request(url, headers={
-        "User-Agent": USER_AGENT,
-        "Accept": "application/json,text/plain,*/*",
-        "Accept-Language": "en-US,en;q=0.9",
-        "Referer": "https://www.cmegroup.com/markets/metals/precious/gold.settlements.html",
-    })
-    last_exc = None
-    for attempt in range(3):
-        try:
-            with urllib.request.urlopen(req, timeout=20) as resp:
-                data = json.loads(resp.read().decode("utf-8", errors="replace"))
-            break
-        except Exception as exc:  # noqa: BLE001
-            last_exc = exc
-            time.sleep(2 + attempt * 3)
-    else:
-        raise ValueError(f"cme {product['name']}: request failed ({last_exc})")
-    rows = [r for r in (data.get("settlements") or []) if str(r.get("month", "")).strip().upper() not in ("", "TOTAL")]
-    if not rows:
-        raise ValueError(f"cme {product['name']}: no settlements for {trade_date} (keys {sorted(data)[:8]})")
-    published = str(data.get("tradeDate") or "").strip()
-    if published and published != trade_date:
-        raise ValueError(f"cme {product['name']}: page shows trade date {published}, wanted {trade_date}")
-    want = contract_month(short_name)
-    if want:
-        pick = [r for r in rows if " ".join(str(r.get("month")).upper().split()) == want]
-        if not pick:
-            raise ValueError(f"cme {product['name']}: no {want} row (months {[r.get('month') for r in rows[:6]]})")
-        row = pick[0]
-    else:
-        row = next((r for r in rows if _num(r.get("settle")) is not None), rows[0])
-    settle = _num(row.get("settle"))
-    if settle is None:
-        raise ValueError(f"cme {product['name']}: {row.get('month')} has no settlement yet for {trade_date}")
-    change = _num(row.get("change"))
-    return {
-        "month": " ".join(str(row.get("month")).upper().split()),
-        "settle": settle,
-        "change": change,
-        "prior_settle": (settle - change) if change is not None else None,
-        "trade_date": day.isoformat(),
-        "url": url.split("&_t=")[0],
-    }
-
-
-# ---------------------------------------------------------------------------
 # Session being reported
 # ---------------------------------------------------------------------------
 
@@ -419,31 +318,6 @@ def build_row(row, session, now_utc, log):
 
         out["source_a"]["value"] = round(close, dp)
         out["source_a"]["as_of"] = session.isoformat()
-        if kind == "futures" and sym in CME_PRODUCTS:
-            try:
-                st = cme_settlement(sym, (out["source_a"].get("instrument") or {}).get("shortName"), session)
-                # Same contract check: a settlement more than 3% from Yahoo's
-                # bar is a different month, not a correction.
-                if abs(st["settle"] / close - 1.0) > 0.03:
-                    raise ValueError(
-                        f"cme {st['month']} settlement {st['settle']} is more than 3% from Yahoo's {close}; "
-                        "likely a different contract month"
-                    )
-                out["settlement"] = {
-                    "source": "CME Group daily settlements",
-                    "contract": st["month"],
-                    "trade_date": st["trade_date"],
-                    "settle": round(st["settle"], dp),
-                    "prior_settle": round(st["prior_settle"], dp) if st["prior_settle"] is not None else None,
-                    "url": st["url"],
-                }
-                log.append(f"  {sym} CME settlement {session} {st['month']}: {st['settle']} (change {st['change']})")
-                close = st["settle"]
-                if st["prior_settle"] is not None:
-                    prev_close = st["prior_settle"]
-            except Exception as exc:  # noqa: BLE001 - recorded, not raised
-                out["settlement_error"] = str(exc)
-                log.append(f"  {sym} CME settlement failed: {exc}")
         out["close"] = round(close, dp)
         out["prev_session_date"] = prev_day.isoformat() if prev_day else None
         out["prev_close"] = round(prev_close, dp) if prev_close is not None else None
@@ -469,19 +343,12 @@ def build_row(row, session, now_utc, log):
 
     a = out.get("close")
     b = out["source_b"].get("value")
-    st = out.get("settlement")
     if a is None:
         out["match"] = None
         out["status"] = f"FAILED — no figure for {session} ({out['source_a'].get('error')})"
     elif not out["session_complete"]:
         out["match"] = None
         out["status"] = f"NOT COMPLETE — the {session} session has not finished; do not print this as a close"
-    elif st is not None:
-        out["match"] = None
-        out["status"] = (
-            f"SETTLED — CME settlement {st['settle']} for the {st['contract']} contract on {session}; "
-            f"Yahoo's bar at run time was {out['source_a']['value']}. Print the settlement"
-        )
     elif b is not None:
         # FX has no single official close: dealers' 5pm rates differ by a
         # pip or two. Agreement within `tolerance` (5 pips) confirms the
