@@ -1,7 +1,7 @@
 {
-  "generated_at": "2026-12-09T07:58:53Z",
+  "generated_at": "2026-12-09T13:35:47Z",
   "session_date": "2026-12-08",
-  "session_rule": "The last US equity session that had closed (4pm New York plus 20 minutes) when this ran.",
+  "session_rule": "The last US equity session that had closed (4pm New York plus 20 minutes) when this ran; recomputed for 2026-12-08 on request.",
   "note": "Each row is that instrument's close for session_date as defined in close_definition, never the latest price. Print a row only if session_complete is true. change_pct is against prev_close on prev_session_date; yoy_pct against year_ago_close on year_ago_date.",
   "rows": [
     {
@@ -79,7 +79,7 @@
       "label": "Brent Crude (front-month futures)",
       "decimals": 2,
       "kind": "futures",
-      "close_definition": "Yahoo daily bar for the futures trading day that ends at 5pm New York on the session date. Check it against the exchange settlement reported by DTN, Dow Jones or CME.",
+      "close_definition": "Exchange settlement for the session date from CME Group's daily settlements, for the contract Yahoo names. If CME could not be read (settlement_error), Yahoo's daily bar for the futures trading day ending 5pm New York, which on the night can be the last trade rather than the settlement.",
       "session_date": "2026-12-08",
       "session_complete": true,
       "source_a": {
@@ -99,6 +99,7 @@
       "source_b": {
         "name": "none"
       },
+      "settlement_error": "cme NYMEX Brent Crude Oil Last Day Financial: request failed (HTTP Error 403: Forbidden)",
       "close": 90.75,
       "prev_session_date": "2026-12-07",
       "prev_close": 89.89,
@@ -114,7 +115,7 @@
       "label": "WTI Crude (front-month futures)",
       "decimals": 2,
       "kind": "futures",
-      "close_definition": "Yahoo daily bar for the futures trading day that ends at 5pm New York on the session date. Check it against the exchange settlement reported by DTN, Dow Jones or CME.",
+      "close_definition": "Exchange settlement for the session date from CME Group's daily settlements, for the contract Yahoo names. If CME could not be read (settlement_error), Yahoo's daily bar for the futures trading day ending 5pm New York, which on the night can be the last trade rather than the settlement.",
       "session_date": "2026-12-08",
       "session_complete": true,
       "source_a": {
@@ -133,6 +134,7 @@
       "source_b": {
         "name": "none"
       },
+      "settlement_error": "cme NYMEX WTI Crude Oil: request failed (HTTP Error 403: Forbidden)",
       "close": 82.29,
       "prev_session_date": "2026-12-07",
       "prev_close": 81.59,
@@ -148,7 +150,7 @@
       "label": "Gold (COMEX futures, front-month)",
       "decimals": 2,
       "kind": "futures",
-      "close_definition": "Yahoo daily bar for the futures trading day that ends at 5pm New York on the session date. Check it against the exchange settlement reported by DTN, Dow Jones or CME.",
+      "close_definition": "Exchange settlement for the session date from CME Group's daily settlements, for the contract Yahoo names. If CME could not be read (settlement_error), Yahoo's daily bar for the futures trading day ending 5pm New York, which on the night can be the last trade rather than the settlement.",
       "session_date": "2026-12-08",
       "session_complete": true,
       "source_a": {
@@ -167,6 +169,7 @@
       "source_b": {
         "name": "none"
       },
+      "settlement_error": "cme COMEX Gold: request failed (HTTP Error 403: Forbidden)",
       "close": 3797.1,
       "prev_session_date": "2026-12-07",
       "prev_close": 3784.8,
