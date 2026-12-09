@@ -91,7 +91,7 @@ SESSION_END = {"index": dtime(16, 0), "futures": dtime(17, 0), "fx": dtime(17, 0
 
 CLOSE_DEFINITION = {
     "index": "Official close at 4pm New York (Yahoo daily bar for the session date).",
-    "futures": "Yahoo daily bar for the futures trading day that ends at 5pm New York on the session date. Check it against the exchange settlement reported by DTN, Dow Jones or CME.",
+    "futures": "Yahoo daily bar for the futures trading day that ends at 5pm New York on the session date. On the session night this can be the last trade rather than the exchange settlement; the settlement reported by Reuters, DTN, Dow Jones or CME is the figure to print.",
     "fx": "Rate at 5pm New York on the session date (close of Yahoo's 4pm-5pm hourly bar).",
 }
 
@@ -360,6 +360,21 @@ def build_row(row, session, now_utc, log):
             f"CONFIRMED — Twelve Data's 5pm rate {b} is within {tol} of Yahoo's; print {a} (5pm New York)"
             if out["match"]
             else f"DISAGREEMENT — Yahoo {a} vs Twelve Data {b} at the same 5pm New York cut-off, more than {tol} apart"
+        )
+    elif kind == "futures" and now_utc < (
+        datetime.combine(session + timedelta(days=1), dtime(6, 0), NY).astimezone(timezone.utc)
+    ):
+        # Added 9 December 2026. On the session night Yahoo's futures bar can
+        # hold the last trade, not the exchange settlement: at 5:49pm on
+        # 8 December it showed February gold at 3,783.60 (-0.03%) while the
+        # settlement was 3,797.10 (+0.3%, Reuters). The bar had become the
+        # settlement by the 2:58am run. CME's own settlement data refuses
+        # GitHub's runners (HTTP 403, tested 9 December), so the build takes
+        # the settlement from a published report instead.
+        out["match"] = None
+        out["status"] = (
+            "LAST TRADE, NOT SETTLEMENT — on the session night this bar can be the last trade; "
+            "print the exchange settlement from a published report (Reuters, DTN, Dow Jones or CME)"
         )
     else:
         out["match"] = None
