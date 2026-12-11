@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-10T22:49:25Z",
+  "generated_at": "2026-12-11T10:57:11Z",
   "session_date": "2026-12-10",
   "session_rule": "The last US equity session that had closed (4pm New York plus 20 minutes) when this ran.",
   "note": "Each row is that instrument's close for session_date as defined in close_definition, never the latest price. Print a row only if session_complete is true. change_pct is against prev_close on prev_session_date; yoy_pct against year_ago_close on year_ago_date.",
@@ -93,19 +93,19 @@
           "currency": "USD"
         },
         "close_time": "futures trading day ending 17:00 New York",
-        "value": 89.59,
+        "value": 90.18,
         "as_of": "2026-12-10"
       },
       "source_b": {
         "name": "none"
       },
-      "close": 89.59,
+      "close": 90.18,
       "prev_session_date": "2026-12-09",
       "prev_close": 89.7,
-      "change_pct": -0.12,
+      "change_pct": 0.54,
       "year_ago_date": "2025-12-10",
       "year_ago_close": 62.21,
-      "yoy_pct": 44.01,
+      "yoy_pct": 44.96,
       "match": null,
       "status": "LAST TRADE, NOT SETTLEMENT \u2014 on the session night this bar can be the last trade; print the exchange settlement from a published report (Reuters, DTN, Dow Jones or CME)"
     },
@@ -127,19 +127,19 @@
           "currency": "USD"
         },
         "close_time": "futures trading day ending 17:00 New York",
-        "value": 81.37,
+        "value": 81.91,
         "as_of": "2026-12-10"
       },
       "source_b": {
         "name": "none"
       },
-      "close": 81.37,
+      "close": 81.91,
       "prev_session_date": "2026-12-09",
       "prev_close": 82.01,
-      "change_pct": -0.78,
+      "change_pct": -0.12,
       "year_ago_date": "2025-12-10",
       "year_ago_close": 58.46,
-      "yoy_pct": 39.19,
+      "yoy_pct": 40.11,
       "match": null,
       "status": "LAST TRADE, NOT SETTLEMENT \u2014 on the session night this bar can be the last trade; print the exchange settlement from a published report (Reuters, DTN, Dow Jones or CME)"
     },
@@ -161,19 +161,19 @@
           "currency": "USD"
         },
         "close_time": "futures trading day ending 17:00 New York",
-        "value": 3705.4,
+        "value": 3745.8,
         "as_of": "2026-12-10"
       },
       "source_b": {
         "name": "none"
       },
-      "close": 3705.4,
+      "close": 3745.8,
       "prev_session_date": "2026-12-09",
       "prev_close": 3801.8,
-      "change_pct": -2.54,
+      "change_pct": -1.47,
       "year_ago_date": "2025-12-10",
       "year_ago_close": 4224.7,
-      "yoy_pct": -12.29,
+      "yoy_pct": -11.34,
       "match": null,
       "status": "LAST TRADE, NOT SETTLEMENT \u2014 on the session night this bar can be the last trade; print the exchange settlement from a published report (Reuters, DTN, Dow Jones or CME)"
     },
