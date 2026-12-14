@@ -162,7 +162,9 @@
         },
         "close_time": "17:00 New York",
         "value": 3705.4,
-        "as_of": "2026-12-10"
+        "as_of": "2026-12-10",
+        "observed_at": "2026-12-10T22:49:25Z",
+        "how": "recorded on the session night (feed run 74892e8, 2026-12-10T22:49:25Z; carried into this file 14 December 2026)"
       },
       "source_b": {
         "name": "none"

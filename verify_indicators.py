@@ -211,6 +211,73 @@ def last_5pm_on_or_before(symbol, day, tries=5):
     raise ValueError(f"yahoo {symbol}: no 5pm bar in the {tries} weekdays to {day} ({last_exc})")
 
 
+def night_window(day):
+    """The evening when `day`'s 5pm futures price can be read as it was:
+    from 5pm New York until midnight. Yahoo can later replace a session's
+    last bar with the 1:30pm settlement (found 14 December 2026: Friday
+    11 December's 4:55pm bar read 3,743.70, the settlement, on Monday; the
+    feed's 5:49pm run that Friday had 3,753.40). CME posts free settlement
+    data at midnight Chicago time, so nothing is replaced before midnight
+    New York."""
+    return (
+        datetime.combine(day, dtime(17, 0), NY).astimezone(timezone.utc),
+        datetime.combine(day + timedelta(days=1), dtime(0, 0), NY).astimezone(timezone.utc),
+    )
+
+
+def recorded_5pm(key, day):
+    """(close, observed_at) for `day` from data/closes/<day>.json if that
+    figure was read on its session night, else None."""
+    path = f"data/closes/{day.isoformat()}.json"
+    try:
+        with open(path, encoding="utf-8") as f:
+            stored = json.load(f)
+    except (OSError, ValueError):
+        return None
+    start, end = night_window(day)
+    for r in stored.get("rows", []):
+        if r.get("key") != key or r.get("kind") != "futures_5pm" or r.get("close") is None:
+            continue
+        obs = (r.get("source_a") or {}).get("observed_at")
+        if not obs:
+            return None
+        try:
+            obs_dt = datetime.strptime(obs, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        except ValueError:
+            return None
+        if start <= obs_dt < end:
+            return r["close"], obs
+    return None
+
+
+def futures_5pm_price(symbol, key, day, now_utc):
+    """(close, observed_at or None, how) for `day`'s 5pm New York price.
+    A figure recorded on the session night wins; otherwise Yahoo is read,
+    and a read made after that night may hold the settlement."""
+    rec = recorded_5pm(key, day)
+    if rec:
+        return rec[0], rec[1], "recorded on the session night"
+    close, _bar = fx_close_at_5pm(symbol, day)
+    start, end = night_window(day)
+    if start <= now_utc < end:
+        return close, now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"), "read on the session night"
+    return close, None, "read after the session night (may be the settlement)"
+
+
+def last_5pm_futures_on_or_before(symbol, key, day, now_utc, tries=5):
+    """(day, close, how) for the latest weekday on or before `day` with a
+    5pm bar; steps back over COMEX holidays."""
+    last_exc = None
+    for _ in range(tries):
+        try:
+            close, _obs, how = futures_5pm_price(symbol, key, day, now_utc)
+            return day, close, how
+        except ValueError as exc:
+            last_exc = exc
+            day = previous_weekday(day)
+    raise ValueError(f"yahoo {symbol}: no 5pm bar in the {tries} weekdays to {day} ({last_exc})")
+
+
 def previous_weekday(day):
     day -= timedelta(days=1)
     while day.weekday() >= 5:
@@ -331,6 +398,9 @@ def build_row(row, session, now_utc, log):
         else:
             close, bar_ny, meta = fx_close_at_5pm(sym, session, want_meta=True)
             if kind == "futures_5pm":
+                close, observed_at, how = futures_5pm_price(sym, row["key"], session, now_utc)
+                out["source_a"]["observed_at"] = observed_at
+                out["source_a"]["how"] = how
                 out["source_a"]["instrument"] = {
                     k: meta.get(k) for k in ("shortName", "longName", "exchangeName", "instrumentType", "currency")
                     if meta.get(k) is not None
@@ -355,8 +425,9 @@ def build_row(row, session, now_utc, log):
             if kind == "futures_5pm":
                 # COMEX shuts on exchange holidays (25 December, Good Friday),
                 # so step back to the last weekday that has a 5pm bar.
-                prev_day, prev_close = last_5pm_on_or_before(sym, prev_day)
+                prev_day, prev_close, prev_how = last_5pm_futures_on_or_before(sym, row["key"], prev_day, now_utc)
                 ya_day, ya_close = last_5pm_on_or_before(sym, ya_day)
+                out["source_a"]["prev_how"] = prev_how
             else:
                 prev_close, _ = fx_close_at_5pm(sym, prev_day)
                 ya_close, _ = fx_close_at_5pm(sym, ya_day)
@@ -425,7 +496,11 @@ def build_row(row, session, now_utc, log):
     else:
         out["match"] = None
         out["status"] = (
-            "5PM NEW YORK PRICE — print this; add the 1:30pm settlement from a published report as the second figure where found"
+            (
+                "5PM NEW YORK PRICE — print this; add the 1:30pm settlement from a published report as the second figure where found"
+                if out["source_a"].get("observed_at")
+                else "5PM PRICE NOT RECORDED ON THE SESSION NIGHT — Yahoo may now show the settlement; do not print this as the 5pm price"
+            )
             if kind == "futures_5pm"
             else "SINGLE-SOURCE (Yahoo) — add a dated published close as the second figure"
         )

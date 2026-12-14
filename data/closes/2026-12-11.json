@@ -161,13 +161,15 @@
           "currency": "USD"
         },
         "close_time": "17:00 New York",
-        "value": 3743.7,
-        "as_of": "2026-12-11"
+        "value": 3753.4,
+        "as_of": "2026-12-11",
+        "observed_at": "2026-12-11T22:49:08Z",
+        "how": "recorded on the session night (feed run 8b2329e, 2026-12-11T22:49:08Z; carried into this file 14 December 2026)"
       },
       "source_b": {
         "name": "none"
       },
-      "close": 3743.7,
+      "close": 3753.4,
       "prev_session_date": "2026-12-10",
       "prev_close": 3705.4,
       "change_pct": 1.03,

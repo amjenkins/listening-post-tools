@@ -147,7 +147,7 @@
       "key": "gold",
       "label": "Gold (COMEX futures, front-month)",
       "decimals": 2,
-      "kind": "futures",
+      "kind": "futures_5pm",
       "close_definition": "Yahoo daily bar for the futures trading day that ends at 5pm New York on the session date. On the session night this can be the last trade rather than the exchange settlement; the settlement reported by Reuters, DTN, Dow Jones or CME is the figure to print.",
       "session_date": "2026-12-09",
       "session_complete": true,
@@ -161,13 +161,15 @@
           "currency": "USD"
         },
         "close_time": "futures trading day ending 17:00 New York",
-        "value": 3801.8,
-        "as_of": "2026-12-09"
+        "value": 3858.8,
+        "as_of": "2026-12-09",
+        "observed_at": "2026-12-09T22:49:19Z",
+        "how": "recorded on the session night (feed run d6273bf, 2026-12-09T22:49:19Z; carried into this file 14 December 2026)"
       },
       "source_b": {
         "name": "none"
       },
-      "close": 3801.8,
+      "close": 3858.8,
       "prev_session_date": "2026-12-08",
       "prev_close": 3797.1,
       "change_pct": 0.12,
