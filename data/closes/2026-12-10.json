@@ -1,7 +1,7 @@
 {
-  "generated_at": "2026-12-11T12:21:13Z",
+  "generated_at": "2026-12-14T16:40:28Z",
   "session_date": "2026-12-10",
-  "session_rule": "The last US equity session that had closed (4pm New York plus 20 minutes) when this ran.",
+  "session_rule": "The last US equity session that had closed (4pm New York plus 20 minutes) when this ran; recomputed for 2026-12-10 on request.",
   "note": "Each row is that instrument's close for session_date as defined in close_definition, never the latest price. Print a row only if session_complete is true. change_pct is against prev_close on prev_session_date; yoy_pct against year_ago_close on year_ago_date.",
   "rows": [
     {
@@ -145,10 +145,10 @@
     },
     {
       "key": "gold",
-      "label": "Gold (COMEX futures, front-month)",
+      "label": "Gold (COMEX futures, front-month, 5pm New York)",
       "decimals": 2,
-      "kind": "futures",
-      "close_definition": "Yahoo daily bar for the futures trading day that ends at 5pm New York on the session date. On the session night this can be the last trade rather than the exchange settlement; the settlement reported by Reuters, DTN, Dow Jones or CME is the figure to print.",
+      "kind": "futures_5pm",
+      "close_definition": "Price at 5pm New York on the session date, when COMEX trading pauses for the day (close of Yahoo's 4pm-5pm hourly bar). Not the 1:30pm settlement.",
       "session_date": "2026-12-10",
       "session_complete": true,
       "source_a": {
@@ -160,22 +160,22 @@
           "instrumentType": "FUTURE",
           "currency": "USD"
         },
-        "close_time": "futures trading day ending 17:00 New York",
-        "value": 3745.8,
+        "close_time": "17:00 New York",
+        "value": 3705.4,
         "as_of": "2026-12-10"
       },
       "source_b": {
         "name": "none"
       },
-      "close": 3745.8,
+      "close": 3705.4,
       "prev_session_date": "2026-12-09",
-      "prev_close": 3801.8,
-      "change_pct": -1.47,
+      "prev_close": 3858.8,
+      "change_pct": -3.98,
       "year_ago_date": "2025-12-10",
-      "year_ago_close": 4224.7,
-      "yoy_pct": -11.34,
+      "year_ago_close": 4258.3,
+      "yoy_pct": -12.98,
       "match": null,
-      "status": "SINGLE-SOURCE (Yahoo) \u2014 add a dated published close as the second figure"
+      "status": "5PM NEW YORK PRICE \u2014 print this; add the 1:30pm settlement from a published report as the second figure where found"
     },
     {
       "key": "dxy",
