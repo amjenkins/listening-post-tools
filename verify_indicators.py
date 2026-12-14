@@ -81,18 +81,24 @@ ROWS = [
     {"key": "nasdaq_composite", "label": "Nasdaq Composite", "yahoo": "^IXIC", "kind": "index", "decimals": 2},
     {"key": "brent_crude", "label": "Brent Crude (front-month futures)", "yahoo": "BZ=F", "kind": "futures", "decimals": 2},
     {"key": "wti_crude", "label": "WTI Crude (front-month futures)", "yahoo": "CL=F", "kind": "futures", "decimals": 2},
-    {"key": "gold", "label": "Gold (COMEX futures, front-month)", "yahoo": "GC=F", "kind": "futures", "decimals": 2},
+    {"key": "gold", "label": "Gold (COMEX futures, front-month, 5pm New York)", "yahoo": "GC=F", "kind": "futures_5pm", "decimals": 2},
     {"key": "dxy", "label": "US Dollar Index (DXY)", "yahoo": "DX-Y.NYB", "kind": "fx", "decimals": 2},
     {"key": "eurusd", "label": "EUR/USD", "yahoo": "EURUSD=X", "kind": "fx", "decimals": 4, "twelvedata": "EUR/USD", "tolerance": 0.0005},
     {"key": "usdjpy", "label": "USD/JPY", "yahoo": "JPY=X", "kind": "fx", "decimals": 2, "twelvedata": "USD/JPY", "tolerance": 0.05},
 ]
 
-SESSION_END = {"index": dtime(16, 0), "futures": dtime(17, 0), "fx": dtime(17, 0)}
+SESSION_END = {"index": dtime(16, 0), "futures": dtime(17, 0), "futures_5pm": dtime(17, 0), "fx": dtime(17, 0)}
 
 CLOSE_DEFINITION = {
     "index": "Official close at 4pm New York (Yahoo daily bar for the session date).",
     "futures": "Yahoo daily bar for the futures trading day that ends at 5pm New York on the session date. On the session night this can be the last trade rather than the exchange settlement; the settlement reported by Reuters, DTN, Dow Jones or CME is the figure to print.",
     "fx": "Rate at 5pm New York on the session date (close of Yahoo's 4pm-5pm hourly bar).",
+    # Added 14 December 2026 for gold. CME posts its free settlement data at
+    # midnight Chicago time (1am New York), and Yahoo's daily bar takes the
+    # settlement only overnight, so no free source has the 1:30pm settlement
+    # by the 5:48pm build. The 5pm price is final when trading pauses at 5pm,
+    # and an hourly bar is never rewritten, so a later run gives the same figure.
+    "futures_5pm": "Price at 5pm New York on the session date, when COMEX trading pauses for the day (close of Yahoo's 4pm-5pm hourly bar). Not the 1:30pm settlement.",
 }
 
 TWELVE_DATA_API_KEY = os.environ.get("TWELVE_DATA_API_KEY", "")
@@ -173,12 +179,13 @@ def daily_series(symbol, kind, first_day, last_day):
     return meta, bars, series
 
 
-def fx_close_at_5pm(symbol, day):
+def fx_close_at_5pm(symbol, day, want_meta=False):
     """(close, bar_start_ny) of the hourly bar that ends at 5pm New York on
-    `day`, or the last hourly bar before 5pm if that one is missing."""
+    `day`, or the last hourly bar before 5pm if that one is missing.
+    With want_meta, (close, bar_start_ny, meta)."""
     start = datetime.combine(day, dtime(0, 0), NY)
     end = datetime.combine(day, dtime(18, 0), NY)
-    _meta, bars = yahoo_chart(symbol, start, end, "1h")
+    meta, bars = yahoo_chart(symbol, start, end, "1h")
     cutoff = datetime.combine(day, dtime(17, 0), NY)
     best = None
     for start_utc, close in bars:
@@ -187,7 +194,21 @@ def fx_close_at_5pm(symbol, day):
             best = (close, start_ny)
     if best is None:
         raise ValueError(f"yahoo {symbol}: no hourly bar before 5pm New York on {day}")
-    return best
+    return (best[0], best[1], meta) if want_meta else best
+
+
+def last_5pm_on_or_before(symbol, day, tries=5):
+    """(day, close) for the latest weekday on or before `day` that has an
+    hourly bar before 5pm New York."""
+    last_exc = None
+    for _ in range(tries):
+        try:
+            close, _bar = fx_close_at_5pm(symbol, day)
+            return day, close
+        except ValueError as exc:
+            last_exc = exc
+            day = previous_weekday(day)
+    raise ValueError(f"yahoo {symbol}: no 5pm bar in the {tries} weekdays to {day} ({last_exc})")
 
 
 def previous_weekday(day):
@@ -308,12 +329,23 @@ def build_row(row, session, now_utc, log):
                 "16:00 New York" if kind == "index" else "futures trading day ending 17:00 New York"
             )
         else:
-            close, bar_ny = fx_close_at_5pm(sym, session)
+            close, bar_ny, meta = fx_close_at_5pm(sym, session, want_meta=True)
+            if kind == "futures_5pm":
+                out["source_a"]["instrument"] = {
+                    k: meta.get(k) for k in ("shortName", "longName", "exchangeName", "instrumentType", "currency")
+                    if meta.get(k) is not None
+                }
             out["source_a"]["close_time"] = f"{(bar_ny + timedelta(hours=1)):%H:%M} New York"
             prev_day = previous_weekday(session)
-            prev_close, _ = fx_close_at_5pm(sym, prev_day)
             ya_day = weekday_on_or_before(ya)
-            ya_close, _ = fx_close_at_5pm(sym, ya_day)
+            if kind == "futures_5pm":
+                # COMEX shuts on exchange holidays (25 December, Good Friday),
+                # so step back to the last weekday that has a 5pm bar.
+                prev_day, prev_close = last_5pm_on_or_before(sym, prev_day)
+                ya_day, ya_close = last_5pm_on_or_before(sym, ya_day)
+            else:
+                prev_close, _ = fx_close_at_5pm(sym, prev_day)
+                ya_close, _ = fx_close_at_5pm(sym, ya_day)
             log.append(f"  {sym} 5pm NY {session}: {close}; prev {prev_day}: {prev_close}; year-ago {ya_day}: {ya_close}")
 
         out["source_a"]["value"] = round(close, dp)
@@ -378,7 +410,11 @@ def build_row(row, session, now_utc, log):
         )
     else:
         out["match"] = None
-        out["status"] = "SINGLE-SOURCE (Yahoo) — add a dated published close as the second figure"
+        out["status"] = (
+            "5PM NEW YORK PRICE — print this; add the 1:30pm settlement from a published report as the second figure where found"
+            if kind == "futures_5pm"
+            else "SINGLE-SOURCE (Yahoo) — add a dated published close as the second figure"
+        )
     return out
 
 
