@@ -336,6 +336,20 @@ def build_row(row, session, now_utc, log):
                     if meta.get(k) is not None
                 }
             out["source_a"]["close_time"] = f"{(bar_ny + timedelta(hours=1)):%H:%M} New York"
+            if kind == "futures_5pm":
+                # Log the afternoon's bars so a figure can be traced.
+                d0 = datetime.combine(session, dtime(14, 0), NY)
+                d1 = datetime.combine(session, dtime(18, 0), NY)
+                for iv in ("1h", "5m"):
+                    try:
+                        m2, b2 = yahoo_chart(sym, d0, d1, iv)
+                        tail = b2 if iv == "1h" else b2[-4:]
+                        log.append(f"  {sym} {iv} bars {session}: " + ", ".join(
+                            f"{t.astimezone(NY):%H:%M} {c}" for t, c in tail)
+                            + f" | regularMarketPrice {m2.get('regularMarketPrice')}"
+                            + f" at {m2.get('regularMarketTime')}")
+                    except Exception as exc:  # noqa: BLE001
+                        log.append(f"  {sym} {iv} bars {session}: error {exc}")
             prev_day = previous_weekday(session)
             ya_day = weekday_on_or_before(ya)
             if kind == "futures_5pm":
