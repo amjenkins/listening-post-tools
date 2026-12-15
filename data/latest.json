@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-14T22:49:30Z",
+  "generated_at": "2026-12-15T15:29:55Z",
   "session_date": "2026-12-14",
   "session_rule": "The last US equity session that had closed (4pm New York plus 20 minutes) when this ran.",
   "note": "Each row is that instrument's close for session_date as defined in close_definition, never the latest price. Print a row only if session_complete is true. change_pct is against prev_close on prev_session_date; yoy_pct against year_ago_close on year_ago_date.",
@@ -93,21 +93,21 @@
           "currency": "USD"
         },
         "close_time": "futures trading day ending 17:00 New York",
-        "value": 84.52,
+        "value": 84.78,
         "as_of": "2026-12-14"
       },
       "source_b": {
         "name": "none"
       },
-      "close": 84.52,
+      "close": 84.78,
       "prev_session_date": "2026-12-11",
       "prev_close": 84.77,
-      "change_pct": -0.29,
+      "change_pct": 0.01,
       "year_ago_date": "2025-12-12",
       "year_ago_close": 61.12,
-      "yoy_pct": 38.29,
+      "yoy_pct": 38.71,
       "match": null,
-      "status": "LAST TRADE, NOT SETTLEMENT \u2014 on the session night this bar can be the last trade; print the exchange settlement from a published report (Reuters, DTN, Dow Jones or CME)"
+      "status": "SINGLE-SOURCE (Yahoo) \u2014 add a dated published close as the second figure"
     },
     {
       "key": "wti_crude",
@@ -127,21 +127,21 @@
           "currency": "USD"
         },
         "close_time": "futures trading day ending 17:00 New York",
-        "value": 77.31,
+        "value": 77.52,
         "as_of": "2026-12-14"
       },
       "source_b": {
         "name": "none"
       },
-      "close": 77.31,
+      "close": 77.52,
       "prev_session_date": "2026-12-11",
       "prev_close": 77.2,
-      "change_pct": 0.14,
+      "change_pct": 0.41,
       "year_ago_date": "2025-12-12",
       "year_ago_close": 57.44,
-      "yoy_pct": 34.59,
+      "yoy_pct": 34.96,
       "match": null,
-      "status": "LAST TRADE, NOT SETTLEMENT \u2014 on the session night this bar can be the last trade; print the exchange settlement from a published report (Reuters, DTN, Dow Jones or CME)"
+      "status": "SINGLE-SOURCE (Yahoo) \u2014 add a dated published close as the second figure"
     },
     {
       "key": "gold",
@@ -155,14 +155,14 @@
         "name": "Yahoo Finance",
         "symbol": "GC=F",
         "observed_at": "2026-12-14T22:49:30Z",
-        "how": "read on the session night",
+        "how": "recorded on the session night",
         "instrument": {
           "shortName": "Gold Feb 27",
           "exchangeName": "CMX",
           "instrumentType": "FUTURE",
           "currency": "USD"
         },
-        "close_time": "17:59 New York",
+        "close_time": "17:00 New York",
         "prev_how": "recorded on the session night",
         "value": 3686.5,
         "as_of": "2026-12-14"
