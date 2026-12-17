@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-17T03:33:37Z",
-  "session_date": "2026-12-16",
+  "generated_at": "2026-12-17T22:49:19Z",
+  "session_date": "2026-12-17",
   "session_rule": "The last US equity session that had closed (4pm New York plus 20 minutes) when this ran.",
   "note": "Each row is that instrument's close for session_date as defined in close_definition, never the latest price. Print a row only if session_complete is true. change_pct is against prev_close on prev_session_date; yoy_pct against year_ago_close on year_ago_date.",
   "rows": [
@@ -10,7 +10,7 @@
       "decimals": 2,
       "kind": "index",
       "close_definition": "Official close at 4pm New York (Yahoo daily bar for the session date).",
-      "session_date": "2026-12-16",
+      "session_date": "2026-12-17",
       "session_complete": true,
       "source_a": {
         "name": "Yahoo Finance",
@@ -23,19 +23,19 @@
           "currency": "USD"
         },
         "close_time": "16:00 New York",
-        "value": 6974.08,
-        "as_of": "2026-12-16"
+        "value": 7196.6,
+        "as_of": "2026-12-17"
       },
       "source_b": {
         "name": "none"
       },
-      "close": 6974.08,
-      "prev_session_date": "2026-12-15",
-      "prev_close": 6893.46,
-      "change_pct": 1.17,
-      "year_ago_date": "2025-12-16",
-      "year_ago_close": 6800.26,
-      "yoy_pct": 2.56,
+      "close": 7196.6,
+      "prev_session_date": "2026-12-16",
+      "prev_close": 6974.08,
+      "change_pct": 3.19,
+      "year_ago_date": "2025-12-17",
+      "year_ago_close": 6721.43,
+      "yoy_pct": 7.07,
       "match": null,
       "status": "SINGLE-SOURCE (Yahoo) \u2014 add a dated published close as the second figure"
     },
@@ -45,7 +45,7 @@
       "decimals": 2,
       "kind": "index",
       "close_definition": "Official close at 4pm New York (Yahoo daily bar for the session date).",
-      "session_date": "2026-12-16",
+      "session_date": "2026-12-17",
       "session_complete": true,
       "source_a": {
         "name": "Yahoo Finance",
@@ -58,19 +58,19 @@
           "currency": "USD"
         },
         "close_time": "16:00 New York",
-        "value": 23448.5,
-        "as_of": "2026-12-16"
+        "value": 24420.18,
+        "as_of": "2026-12-17"
       },
       "source_b": {
         "name": "none"
       },
-      "close": 23448.5,
-      "prev_session_date": "2026-12-15",
-      "prev_close": 23106.43,
-      "change_pct": 1.48,
-      "year_ago_date": "2025-12-16",
-      "year_ago_close": 23111.46,
-      "yoy_pct": 1.46,
+      "close": 24420.18,
+      "prev_session_date": "2026-12-16",
+      "prev_close": 23448.5,
+      "change_pct": 4.14,
+      "year_ago_date": "2025-12-17",
+      "year_ago_close": 22693.32,
+      "yoy_pct": 7.61,
       "match": null,
       "status": "SINGLE-SOURCE (Yahoo) \u2014 add a dated published close as the second figure"
     },
@@ -80,7 +80,7 @@
       "decimals": 2,
       "kind": "futures",
       "close_definition": "Yahoo daily bar for the futures trading day that ends at 5pm New York on the session date. On the session night this can be the last trade rather than the exchange settlement; the settlement reported by Reuters, DTN, Dow Jones or CME is the figure to print.",
-      "session_date": "2026-12-16",
+      "session_date": "2026-12-17",
       "session_complete": true,
       "source_a": {
         "name": "Yahoo Finance",
@@ -93,19 +93,19 @@
           "currency": "USD"
         },
         "close_time": "futures trading day ending 17:00 New York",
-        "value": 86.18,
-        "as_of": "2026-12-16"
+        "value": 87.46,
+        "as_of": "2026-12-17"
       },
       "source_b": {
         "name": "none"
       },
-      "close": 86.18,
-      "prev_session_date": "2026-12-15",
-      "prev_close": 83.17,
-      "change_pct": 3.62,
-      "year_ago_date": "2025-12-16",
-      "year_ago_close": 58.92,
-      "yoy_pct": 46.27,
+      "close": 87.46,
+      "prev_session_date": "2026-12-16",
+      "prev_close": 86.18,
+      "change_pct": 1.49,
+      "year_ago_date": "2025-12-17",
+      "year_ago_close": 59.68,
+      "yoy_pct": 46.55,
       "match": null,
       "status": "LAST TRADE, NOT SETTLEMENT \u2014 on the session night this bar can be the last trade; print the exchange settlement from a published report (Reuters, DTN, Dow Jones or CME)"
     },
@@ -115,7 +115,7 @@
       "decimals": 2,
       "kind": "futures",
       "close_definition": "Yahoo daily bar for the futures trading day that ends at 5pm New York on the session date. On the session night this can be the last trade rather than the exchange settlement; the settlement reported by Reuters, DTN, Dow Jones or CME is the figure to print.",
-      "session_date": "2026-12-16",
+      "session_date": "2026-12-17",
       "session_complete": true,
       "source_a": {
         "name": "Yahoo Finance",
@@ -127,19 +127,19 @@
           "currency": "USD"
         },
         "close_time": "futures trading day ending 17:00 New York",
-        "value": 78.34,
-        "as_of": "2026-12-16"
+        "value": 80.64,
+        "as_of": "2026-12-17"
       },
       "source_b": {
         "name": "none"
       },
-      "close": 78.34,
-      "prev_session_date": "2026-12-15",
-      "prev_close": 76.08,
-      "change_pct": 2.97,
-      "year_ago_date": "2025-12-16",
-      "year_ago_close": 55.27,
-      "yoy_pct": 41.74,
+      "close": 80.64,
+      "prev_session_date": "2026-12-16",
+      "prev_close": 78.34,
+      "change_pct": 2.94,
+      "year_ago_date": "2025-12-17",
+      "year_ago_close": 55.94,
+      "yoy_pct": 44.15,
       "match": null,
       "status": "LAST TRADE, NOT SETTLEMENT \u2014 on the session night this bar can be the last trade; print the exchange settlement from a published report (Reuters, DTN, Dow Jones or CME)"
     },
@@ -149,34 +149,34 @@
       "decimals": 2,
       "kind": "futures_5pm",
       "close_definition": "Price at 5pm New York on the session date, when COMEX trading pauses for the day (close of Yahoo's 4pm-5pm hourly bar). Not the 1:30pm settlement.",
-      "session_date": "2026-12-16",
+      "session_date": "2026-12-17",
       "session_complete": true,
       "source_a": {
         "name": "Yahoo Finance",
         "symbol": "GC=F",
-        "observed_at": "2026-12-16T22:49:26Z",
-        "how": "recorded on the session night",
+        "observed_at": "2026-12-17T22:49:19Z",
+        "how": "read on the session night",
         "instrument": {
           "shortName": "Gold Feb 27",
           "exchangeName": "CMX",
           "instrumentType": "FUTURE",
           "currency": "USD"
         },
-        "close_time": "17:00 New York",
+        "close_time": "17:59 New York",
         "prev_how": "recorded on the session night",
-        "value": 3676.5,
-        "as_of": "2026-12-16"
+        "value": 3714.2,
+        "as_of": "2026-12-17"
       },
       "source_b": {
         "name": "none"
       },
-      "close": 3676.5,
-      "prev_session_date": "2026-12-15",
-      "prev_close": 3724.9,
-      "change_pct": -1.3,
-      "year_ago_date": "2025-12-16",
-      "year_ago_close": 4332.2,
-      "yoy_pct": -15.14,
+      "close": 3714.2,
+      "prev_session_date": "2026-12-16",
+      "prev_close": 3676.5,
+      "change_pct": 1.03,
+      "year_ago_date": "2025-12-17",
+      "year_ago_close": 4371.4,
+      "yoy_pct": -15.03,
       "match": null,
       "status": "5PM NEW YORK PRICE \u2014 print this; add the 1:30pm settlement from a published report as the second figure where found"
     },
@@ -186,25 +186,25 @@
       "decimals": 2,
       "kind": "fx",
       "close_definition": "Rate at 5pm New York on the session date (close of Yahoo's 4pm-5pm hourly bar).",
-      "session_date": "2026-12-16",
+      "session_date": "2026-12-17",
       "session_complete": true,
       "source_a": {
         "name": "Yahoo Finance",
         "symbol": "DX-Y.NYB",
         "close_time": "17:00 New York",
-        "value": 106.59,
-        "as_of": "2026-12-16"
+        "value": 106.07,
+        "as_of": "2026-12-17"
       },
       "source_b": {
         "name": "none"
       },
-      "close": 106.59,
-      "prev_session_date": "2026-12-15",
-      "prev_close": 105.81,
-      "change_pct": 0.74,
-      "year_ago_date": "2025-12-16",
-      "year_ago_close": 98.22,
-      "yoy_pct": 8.52,
+      "close": 106.07,
+      "prev_session_date": "2026-12-16",
+      "prev_close": 106.59,
+      "change_pct": -0.49,
+      "year_ago_date": "2025-12-17",
+      "year_ago_close": 98.4,
+      "yoy_pct": 7.79,
       "match": null,
       "status": "SINGLE-SOURCE (Yahoo) \u2014 add a dated published close as the second figure"
     },
@@ -214,31 +214,31 @@
       "decimals": 4,
       "kind": "fx",
       "close_definition": "Rate at 5pm New York on the session date (close of Yahoo's 4pm-5pm hourly bar).",
-      "session_date": "2026-12-16",
+      "session_date": "2026-12-17",
       "session_complete": true,
       "source_a": {
         "name": "Yahoo Finance",
         "symbol": "EURUSD=X",
         "close_time": "17:00 New York",
-        "value": 1.067,
-        "as_of": "2026-12-16"
+        "value": 1.0728,
+        "as_of": "2026-12-17"
       },
       "source_b": {
         "name": "Twelve Data (hourly bar ending 5pm New York)",
         "symbol": "EUR/USD",
-        "value": 1.0667,
-        "as_of": "2026-12-16 16:00:00"
+        "value": 1.0726,
+        "as_of": "2026-12-17 16:00:00"
       },
-      "close": 1.067,
-      "prev_session_date": "2026-12-15",
-      "prev_close": 1.0767,
-      "change_pct": -0.9,
-      "year_ago_date": "2025-12-16",
-      "year_ago_close": 1.1751,
-      "yoy_pct": -9.2,
+      "close": 1.0728,
+      "prev_session_date": "2026-12-16",
+      "prev_close": 1.067,
+      "change_pct": 0.55,
+      "year_ago_date": "2025-12-17",
+      "year_ago_close": 1.1744,
+      "yoy_pct": -8.65,
       "tolerance": 0.0005,
       "match": true,
-      "status": "CONFIRMED \u2014 Twelve Data's 5pm rate 1.0667 is within 0.0005 of Yahoo's; print 1.067 (5pm New York)"
+      "status": "CONFIRMED \u2014 Twelve Data's 5pm rate 1.0726 is within 0.0005 of Yahoo's; print 1.0728 (5pm New York)"
     },
     {
       "key": "usdjpy",
@@ -246,31 +246,31 @@
       "decimals": 2,
       "kind": "fx",
       "close_definition": "Rate at 5pm New York on the session date (close of Yahoo's 4pm-5pm hourly bar).",
-      "session_date": "2026-12-16",
+      "session_date": "2026-12-17",
       "session_complete": true,
       "source_a": {
         "name": "Yahoo Finance",
         "symbol": "JPY=X",
         "close_time": "17:00 New York",
-        "value": 162.15,
-        "as_of": "2026-12-16"
+        "value": 161.51,
+        "as_of": "2026-12-17"
       },
       "source_b": {
         "name": "Twelve Data (hourly bar ending 5pm New York)",
         "symbol": "USD/JPY",
-        "value": 162.22,
-        "as_of": "2026-12-16 16:00:00"
+        "value": 161.53,
+        "as_of": "2026-12-17 16:00:00"
       },
-      "close": 162.15,
-      "prev_session_date": "2026-12-15",
-      "prev_close": 161.8,
-      "change_pct": 0.22,
-      "year_ago_date": "2025-12-16",
-      "year_ago_close": 154.71,
-      "yoy_pct": 4.81,
+      "close": 161.51,
+      "prev_session_date": "2026-12-16",
+      "prev_close": 162.15,
+      "change_pct": -0.4,
+      "year_ago_date": "2025-12-17",
+      "year_ago_close": 155.66,
+      "yoy_pct": 3.76,
       "tolerance": 0.05,
-      "match": false,
-      "status": "DISAGREEMENT \u2014 Yahoo 162.15 vs Twelve Data 162.22 at the same 5pm New York cut-off, more than 0.05 apart"
+      "match": true,
+      "status": "CONFIRMED \u2014 Twelve Data's 5pm rate 161.53 is within 0.05 of Yahoo's; print 161.51 (5pm New York)"
     }
   ]
 }
