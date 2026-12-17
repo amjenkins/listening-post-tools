@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-17T01:50:03Z",
+  "generated_at": "2026-12-17T03:33:37Z",
   "session_date": "2026-12-16",
   "session_rule": "The last US equity session that had closed (4pm New York plus 20 minutes) when this ran.",
   "note": "Each row is that instrument's close for session_date as defined in close_definition, never the latest price. Print a row only if session_complete is true. change_pct is against prev_close on prev_session_date; yoy_pct against year_ago_close on year_ago_date.",
@@ -92,14 +92,22 @@
           "instrumentType": "FUTURE",
           "currency": "USD"
         },
-        "error": "yahoo BZ=F: no daily bar for 2026-12-16"
+        "close_time": "futures trading day ending 17:00 New York",
+        "value": 86.18,
+        "as_of": "2026-12-16"
       },
       "source_b": {
         "name": "none"
       },
-      "close": null,
+      "close": 86.18,
+      "prev_session_date": "2026-12-15",
+      "prev_close": 83.17,
+      "change_pct": 3.62,
+      "year_ago_date": "2025-12-16",
+      "year_ago_close": 58.92,
+      "yoy_pct": 46.27,
       "match": null,
-      "status": "FAILED \u2014 no figure for 2026-12-16 (yahoo BZ=F: no daily bar for 2026-12-16)"
+      "status": "LAST TRADE, NOT SETTLEMENT \u2014 on the session night this bar can be the last trade; print the exchange settlement from a published report (Reuters, DTN, Dow Jones or CME)"
     },
     {
       "key": "wti_crude",
@@ -118,14 +126,22 @@
           "instrumentType": "FUTURE",
           "currency": "USD"
         },
-        "error": "yahoo CL=F: no daily bar for 2026-12-16"
+        "close_time": "futures trading day ending 17:00 New York",
+        "value": 78.34,
+        "as_of": "2026-12-16"
       },
       "source_b": {
         "name": "none"
       },
-      "close": null,
+      "close": 78.34,
+      "prev_session_date": "2026-12-15",
+      "prev_close": 76.08,
+      "change_pct": 2.97,
+      "year_ago_date": "2025-12-16",
+      "year_ago_close": 55.27,
+      "yoy_pct": 41.74,
       "match": null,
-      "status": "FAILED \u2014 no figure for 2026-12-16 (yahoo CL=F: no daily bar for 2026-12-16)"
+      "status": "LAST TRADE, NOT SETTLEMENT \u2014 on the session night this bar can be the last trade; print the exchange settlement from a published report (Reuters, DTN, Dow Jones or CME)"
     },
     {
       "key": "gold",
@@ -204,7 +220,7 @@
         "name": "Yahoo Finance",
         "symbol": "EURUSD=X",
         "close_time": "17:00 New York",
-        "value": 1.0672,
+        "value": 1.067,
         "as_of": "2026-12-16"
       },
       "source_b": {
@@ -213,16 +229,16 @@
         "value": 1.0667,
         "as_of": "2026-12-16 16:00:00"
       },
-      "close": 1.0672,
+      "close": 1.067,
       "prev_session_date": "2026-12-15",
       "prev_close": 1.0767,
-      "change_pct": -0.88,
+      "change_pct": -0.9,
       "year_ago_date": "2025-12-16",
       "year_ago_close": 1.1751,
-      "yoy_pct": -9.18,
+      "yoy_pct": -9.2,
       "tolerance": 0.0005,
       "match": true,
-      "status": "CONFIRMED \u2014 Twelve Data's 5pm rate 1.0667 is within 0.0005 of Yahoo's; print 1.0672 (5pm New York)"
+      "status": "CONFIRMED \u2014 Twelve Data's 5pm rate 1.0667 is within 0.0005 of Yahoo's; print 1.067 (5pm New York)"
     },
     {
       "key": "usdjpy",
@@ -236,7 +252,7 @@
         "name": "Yahoo Finance",
         "symbol": "JPY=X",
         "close_time": "17:00 New York",
-        "value": 162.19,
+        "value": 162.15,
         "as_of": "2026-12-16"
       },
       "source_b": {
@@ -245,16 +261,16 @@
         "value": 162.22,
         "as_of": "2026-12-16 16:00:00"
       },
-      "close": 162.19,
+      "close": 162.15,
       "prev_session_date": "2026-12-15",
       "prev_close": 161.8,
-      "change_pct": 0.24,
+      "change_pct": 0.22,
       "year_ago_date": "2025-12-16",
       "year_ago_close": 154.71,
-      "yoy_pct": 4.83,
+      "yoy_pct": 4.81,
       "tolerance": 0.05,
-      "match": true,
-      "status": "CONFIRMED \u2014 Twelve Data's 5pm rate 162.22 is within 0.05 of Yahoo's; print 162.19 (5pm New York)"
+      "match": false,
+      "status": "DISAGREEMENT \u2014 Yahoo 162.15 vs Twelve Data 162.22 at the same 5pm New York cut-off, more than 0.05 apart"
     }
   ]
 }
