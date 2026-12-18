@@ -1,0 +1,276 @@
+{
+  "generated_at": "2026-12-18T22:49:49Z",
+  "session_date": "2026-12-18",
+  "session_rule": "The last US equity session that had closed (4pm New York plus 20 minutes) when this ran.",
+  "note": "Each row is that instrument's close for session_date as defined in close_definition, never the latest price. Print a row only if session_complete is true. change_pct is against prev_close on prev_session_date; yoy_pct against year_ago_close on year_ago_date.",
+  "rows": [
+    {
+      "key": "sp500",
+      "label": "S&P 500",
+      "decimals": 2,
+      "kind": "index",
+      "close_definition": "Official close at 4pm New York (Yahoo daily bar for the session date).",
+      "session_date": "2026-12-18",
+      "session_complete": true,
+      "source_a": {
+        "name": "Yahoo Finance",
+        "symbol": "^GSPC",
+        "instrument": {
+          "shortName": "S&P 500",
+          "longName": "S&P 500",
+          "exchangeName": "SNP",
+          "instrumentType": "INDEX",
+          "currency": "USD"
+        },
+        "close_time": "16:00 New York",
+        "value": 7301.33,
+        "as_of": "2026-12-18"
+      },
+      "source_b": {
+        "name": "none"
+      },
+      "close": 7301.33,
+      "prev_session_date": "2026-12-17",
+      "prev_close": 7196.6,
+      "change_pct": 1.46,
+      "year_ago_date": "2025-12-18",
+      "year_ago_close": 6774.76,
+      "yoy_pct": 7.77,
+      "match": null,
+      "status": "SINGLE-SOURCE (Yahoo) \u2014 add a dated published close as the second figure"
+    },
+    {
+      "key": "nasdaq_composite",
+      "label": "Nasdaq Composite",
+      "decimals": 2,
+      "kind": "index",
+      "close_definition": "Official close at 4pm New York (Yahoo daily bar for the session date).",
+      "session_date": "2026-12-18",
+      "session_complete": true,
+      "source_a": {
+        "name": "Yahoo Finance",
+        "symbol": "^IXIC",
+        "instrument": {
+          "shortName": "NASDAQ Composite",
+          "longName": "NASDAQ Composite",
+          "exchangeName": "NIM",
+          "instrumentType": "INDEX",
+          "currency": "USD"
+        },
+        "close_time": "16:00 New York",
+        "value": 24888.18,
+        "as_of": "2026-12-18"
+      },
+      "source_b": {
+        "name": "none"
+      },
+      "close": 24888.18,
+      "prev_session_date": "2026-12-17",
+      "prev_close": 24420.18,
+      "change_pct": 1.92,
+      "year_ago_date": "2025-12-18",
+      "year_ago_close": 23006.36,
+      "yoy_pct": 8.18,
+      "match": null,
+      "status": "SINGLE-SOURCE (Yahoo) \u2014 add a dated published close as the second figure"
+    },
+    {
+      "key": "brent_crude",
+      "label": "Brent Crude (front-month futures)",
+      "decimals": 2,
+      "kind": "futures",
+      "close_definition": "Yahoo daily bar for the futures trading day that ends at 5pm New York on the session date. On the session night this can be the last trade rather than the exchange settlement; the settlement reported by Reuters, DTN, Dow Jones or CME is the figure to print.",
+      "session_date": "2026-12-18",
+      "session_complete": true,
+      "source_a": {
+        "name": "Yahoo Finance",
+        "symbol": "BZ=F",
+        "instrument": {
+          "shortName": "Brent Crude Oil Last Day Financ",
+          "longName": "Brent Crude Oil Last Day Financial Futures",
+          "exchangeName": "NYM",
+          "instrumentType": "FUTURE",
+          "currency": "USD"
+        },
+        "close_time": "futures trading day ending 17:00 New York",
+        "value": 88.23,
+        "as_of": "2026-12-18"
+      },
+      "source_b": {
+        "name": "none"
+      },
+      "close": 88.23,
+      "prev_session_date": "2026-12-17",
+      "prev_close": 89.66,
+      "change_pct": -1.59,
+      "year_ago_date": "2025-12-18",
+      "year_ago_close": 59.82,
+      "yoy_pct": 47.49,
+      "match": null,
+      "status": "LAST TRADE, NOT SETTLEMENT \u2014 on the session night this bar can be the last trade; print the exchange settlement from a published report (Reuters, DTN, Dow Jones or CME)"
+    },
+    {
+      "key": "wti_crude",
+      "label": "WTI Crude (front-month futures)",
+      "decimals": 2,
+      "kind": "futures",
+      "close_definition": "Yahoo daily bar for the futures trading day that ends at 5pm New York on the session date. On the session night this can be the last trade rather than the exchange settlement; the settlement reported by Reuters, DTN, Dow Jones or CME is the figure to print.",
+      "session_date": "2026-12-18",
+      "session_complete": true,
+      "source_a": {
+        "name": "Yahoo Finance",
+        "symbol": "CL=F",
+        "instrument": {
+          "shortName": "Crude Oil Jan 27",
+          "exchangeName": "NYM",
+          "instrumentType": "FUTURE",
+          "currency": "USD"
+        },
+        "close_time": "futures trading day ending 17:00 New York",
+        "value": 81.05,
+        "as_of": "2026-12-18"
+      },
+      "source_b": {
+        "name": "none"
+      },
+      "close": 81.05,
+      "prev_session_date": "2026-12-17",
+      "prev_close": 81.51,
+      "change_pct": -0.56,
+      "year_ago_date": "2025-12-18",
+      "year_ago_close": 56.15,
+      "yoy_pct": 44.35,
+      "match": null,
+      "status": "LAST TRADE, NOT SETTLEMENT \u2014 on the session night this bar can be the last trade; print the exchange settlement from a published report (Reuters, DTN, Dow Jones or CME)"
+    },
+    {
+      "key": "gold",
+      "label": "Gold (COMEX futures, front-month, 5pm New York)",
+      "decimals": 2,
+      "kind": "futures_5pm",
+      "close_definition": "Price at 5pm New York on the session date, when COMEX trading pauses for the day (close of Yahoo's 4pm-5pm hourly bar). Not the 1:30pm settlement.",
+      "session_date": "2026-12-18",
+      "session_complete": true,
+      "source_a": {
+        "name": "Yahoo Finance",
+        "symbol": "GC=F",
+        "observed_at": "2026-12-18T22:49:49Z",
+        "how": "read on the session night",
+        "instrument": {
+          "shortName": "Gold Feb 27",
+          "exchangeName": "CMX",
+          "instrumentType": "FUTURE",
+          "currency": "USD"
+        },
+        "close_time": "17:59 New York",
+        "prev_how": "recorded on the session night",
+        "value": 3675.1,
+        "as_of": "2026-12-18"
+      },
+      "source_b": {
+        "name": "none"
+      },
+      "close": 3675.1,
+      "prev_session_date": "2026-12-17",
+      "prev_close": 3714.2,
+      "change_pct": -1.05,
+      "year_ago_date": "2025-12-18",
+      "year_ago_close": 4363.9,
+      "yoy_pct": -15.78,
+      "match": null,
+      "status": "5PM NEW YORK PRICE \u2014 print this; add the 1:30pm settlement from a published report as the second figure where found"
+    },
+    {
+      "key": "dxy",
+      "label": "US Dollar Index (DXY)",
+      "decimals": 2,
+      "kind": "fx",
+      "close_definition": "Rate at 5pm New York on the session date (close of Yahoo's 4pm-5pm hourly bar).",
+      "session_date": "2026-12-18",
+      "session_complete": true,
+      "source_a": {
+        "name": "Yahoo Finance",
+        "symbol": "DX-Y.NYB",
+        "close_time": "17:59 New York",
+        "value": 106.44,
+        "as_of": "2026-12-18"
+      },
+      "source_b": {
+        "name": "none"
+      },
+      "close": 106.44,
+      "prev_session_date": "2026-12-17",
+      "prev_close": 106.07,
+      "change_pct": 0.35,
+      "year_ago_date": "2025-12-18",
+      "year_ago_close": 98.44,
+      "yoy_pct": 8.13,
+      "match": null,
+      "status": "SINGLE-SOURCE (Yahoo) \u2014 add a dated published close as the second figure"
+    },
+    {
+      "key": "eurusd",
+      "label": "EUR/USD",
+      "decimals": 4,
+      "kind": "fx",
+      "close_definition": "Rate at 5pm New York on the session date (close of Yahoo's 4pm-5pm hourly bar).",
+      "session_date": "2026-12-18",
+      "session_complete": true,
+      "source_a": {
+        "name": "Yahoo Finance",
+        "symbol": "EURUSD=X",
+        "close_time": "17:00 New York",
+        "value": 1.0669,
+        "as_of": "2026-12-18"
+      },
+      "source_b": {
+        "name": "Twelve Data (hourly bar ending 5pm New York)",
+        "symbol": "EUR/USD",
+        "value": 1.0667,
+        "as_of": "2026-12-18 16:00:00"
+      },
+      "close": 1.0669,
+      "prev_session_date": "2026-12-17",
+      "prev_close": 1.0728,
+      "change_pct": -0.55,
+      "year_ago_date": "2025-12-18",
+      "year_ago_close": 1.1727,
+      "yoy_pct": -9.03,
+      "tolerance": 0.0005,
+      "match": true,
+      "status": "CONFIRMED \u2014 Twelve Data's 5pm rate 1.0667 is within 0.0005 of Yahoo's; print 1.0669 (5pm New York)"
+    },
+    {
+      "key": "usdjpy",
+      "label": "USD/JPY",
+      "decimals": 2,
+      "kind": "fx",
+      "close_definition": "Rate at 5pm New York on the session date (close of Yahoo's 4pm-5pm hourly bar).",
+      "session_date": "2026-12-18",
+      "session_complete": true,
+      "source_a": {
+        "name": "Yahoo Finance",
+        "symbol": "JPY=X",
+        "close_time": "17:59 New York",
+        "value": 161.78,
+        "as_of": "2026-12-18"
+      },
+      "source_b": {
+        "name": "Twelve Data (hourly bar ending 5pm New York)",
+        "symbol": "USD/JPY",
+        "value": 161.78,
+        "as_of": "2026-12-18 16:00:00"
+      },
+      "close": 161.78,
+      "prev_session_date": "2026-12-17",
+      "prev_close": 161.51,
+      "change_pct": 0.17,
+      "year_ago_date": "2025-12-18",
+      "year_ago_close": 155.53,
+      "yoy_pct": 4.02,
+      "tolerance": 0.05,
+      "match": true,
+      "status": "CONFIRMED \u2014 Twelve Data's 5pm rate 161.78 is within 0.05 of Yahoo's; print 161.78 (5pm New York)"
+    }
+  ]
+}
