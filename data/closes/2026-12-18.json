@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-18T22:49:49Z",
+  "generated_at": "2026-12-19T00:41:28Z",
   "session_date": "2026-12-18",
   "session_rule": "The last US equity session that had closed (4pm New York plus 20 minutes) when this ran.",
   "note": "Each row is that instrument's close for session_date as defined in close_definition, never the latest price. Print a row only if session_complete is true. change_pct is against prev_close on prev_session_date; yoy_pct against year_ago_close on year_ago_date.",
@@ -155,7 +155,7 @@
         "name": "Yahoo Finance",
         "symbol": "GC=F",
         "observed_at": "2026-12-18T22:49:49Z",
-        "how": "read on the session night",
+        "how": "recorded on the session night",
         "instrument": {
           "shortName": "Gold Feb 27",
           "exchangeName": "CMX",
@@ -251,7 +251,7 @@
       "source_a": {
         "name": "Yahoo Finance",
         "symbol": "JPY=X",
-        "close_time": "17:59 New York",
+        "close_time": "17:00 New York",
         "value": 161.78,
         "as_of": "2026-12-18"
       },
