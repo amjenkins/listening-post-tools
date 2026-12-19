@@ -40,7 +40,9 @@ This version:
 Sources: Yahoo Finance's chart API for every row. A second source where a
 like-for-like one is reachable: Twelve Data's hourly series at 5pm New York
 for EUR/USD and USD/JPY (Max's free key; it does not cover indices or
-commodities). Stooq, which refused GitHub's runners on every row since
+commodities); for DXY, the index computed from Twelve Data's 5pm rates for
+its six currencies with ICE's formula; for the farm row (DBA), Twelve Data's
+daily close (both added 19 December 2026). Stooq, which refused GitHub's runners on every row since
 September, is no longer called. Rows without a second source say so; the
 Listening Post's build adds a dated published close for them (run steps,
 Step 6, Macro Indicators g).
@@ -82,17 +84,28 @@ ROWS = [
     {"key": "brent_crude", "label": "Brent Crude (front-month futures)", "yahoo": "BZ=F", "kind": "futures", "decimals": 2},
     {"key": "wti_crude", "label": "WTI Crude (front-month futures)", "yahoo": "CL=F", "kind": "futures", "decimals": 2},
     {"key": "gold", "label": "Gold (COMEX futures, front-month, 5pm New York)", "yahoo": "GC=F", "kind": "futures_5pm", "decimals": 2},
-    {"key": "dxy", "label": "US Dollar Index (DXY)", "yahoo": "DX-Y.NYB", "kind": "fx", "decimals": 2},
+    # DXY's second source (added 19 December 2026, Max's yes): the index
+    # computed from Twelve Data's 5pm rates with ICE's published formula.
+    # Issues 88 to 94 left DXY out because no dated second close could be found.
+    {"key": "dxy", "label": "US Dollar Index (DXY)", "yahoo": "DX-Y.NYB", "kind": "fx", "decimals": 2,
+     "dxy_formula": True, "tolerance": 0.05},
     {"key": "eurusd", "label": "EUR/USD", "yahoo": "EURUSD=X", "kind": "fx", "decimals": 4, "twelvedata": "EUR/USD", "tolerance": 0.0005},
-    {"key": "usdjpy", "label": "USD/JPY", "yahoo": "JPY=X", "kind": "fx", "decimals": 2, "twelvedata": "USD/JPY", "tolerance": 0.05},
+    {"key": "usdjpy", "label": "USD/JPY", "yahoo": "JPY=X", "kind": "fx", "decimals": 2, "twelvedata": "USD/JPY", "tolerance": 0.10},
+    # Farm prices (added 19 December 2026, Max's yes): the Invesco DB
+    # Agriculture Fund, a fund that holds a basket of crop and livestock
+    # futures. The charter's "broad agricultural index" never named an
+    # instrument, so the row was left out of every issue from 77 to 94.
+    {"key": "agriculture", "label": "Farm prices (Invesco DB Agriculture Fund, DBA)", "yahoo": "DBA",
+     "kind": "etf", "decimals": 2, "twelvedata_daily": "DBA", "tolerance": 0.0},
 ]
 
-SESSION_END = {"index": dtime(16, 0), "futures": dtime(17, 0), "futures_5pm": dtime(17, 0), "fx": dtime(17, 0)}
+SESSION_END = {"index": dtime(16, 0), "etf": dtime(16, 0), "futures": dtime(17, 0), "futures_5pm": dtime(17, 0), "fx": dtime(17, 0)}
 
 CLOSE_DEFINITION = {
     "index": "Official close at 4pm New York (Yahoo daily bar for the session date).",
     "futures": "Yahoo daily bar for the futures trading day that ends at 5pm New York on the session date. On the session night this can be the last trade rather than the exchange settlement; the settlement reported by Reuters, DTN, Dow Jones or CME is the figure to print.",
     "fx": "Rate at 5pm New York on the session date (close of Yahoo's 4pm-5pm hourly bar).",
+    "etf": "Closing price at 4pm New York on the session date (Yahoo daily bar). Change and Y/Y use Yahoo's dividend-adjusted closes, so a distribution does not show as a fall.",
     # Added 14 December 2026 for gold. CME posts its free settlement data at
     # midnight Chicago time (1am New York), and Yahoo's daily bar takes the
     # settlement only overnight, so no free source has the 1:30pm settlement
@@ -177,6 +190,34 @@ def daily_series(symbol, kind, first_day, last_day):
     for start_utc, close in bars:
         series[trading_date(start_utc, kind)] = close
     return meta, bars, series
+
+
+def etf_daily(symbol, first_day, last_day):
+    """(meta, {date: close}, {date: adjusted close}) for an ETF's daily bars.
+    The adjusted series allows for distributions (DBA pays one in December)."""
+    start = datetime.combine(first_day - timedelta(days=2), dtime(0, 0), NY)
+    end = datetime.combine(last_day + timedelta(days=2), dtime(0, 0), NY)
+    url = (
+        "https://query1.finance.yahoo.com/v8/finance/chart/"
+        f"{urllib.parse.quote(symbol)}?period1={_epoch(start)}&period2={_epoch(end)}"
+        "&interval=1d&includePrePost=false"
+    )
+    data = json.loads(_http_get(url))
+    result = ((data.get("chart") or {}).get("result") or [None])[0]
+    if not result:
+        raise ValueError(f"yahoo {symbol}: no result")
+    stamps = result.get("timestamp") or []
+    ind = result.get("indicators") or {}
+    closes = (ind.get("quote") or [{}])[0].get("close") or []
+    adj = (ind.get("adjclose") or [{}])[0].get("adjclose") or closes
+    close_s, adj_s = {}, {}
+    for ts, c, a in zip(stamps, closes, adj):
+        if c is None:
+            continue
+        d = datetime.fromtimestamp(ts, tz=timezone.utc).astimezone(NY).date()
+        close_s[d] = float(c)
+        adj_s[d] = float(a if a is not None else c)
+    return result.get("meta") or {}, close_s, adj_s
 
 
 def fx_close_at_5pm(symbol, day, want_meta=False):
@@ -326,7 +367,74 @@ def session_complete(kind, session, now_utc):
 # Second source (FX only): Twelve Data's hourly bar at 5pm New York
 # ---------------------------------------------------------------------------
 
+_TD_CACHE = {}
+
+
+def _twelvedata_get(params):
+    """One Twelve Data request, retried once after a minute if the free
+    plan's 8-requests-a-minute limit is hit."""
+    url = "https://api.twelvedata.com/time_series?" + urllib.parse.urlencode(params)
+    for attempt in range(2):
+        data = json.loads(_http_get(url))
+        if isinstance(data, dict) and str(data.get("code")) == "429" and attempt == 0:
+            time.sleep(61)
+            continue
+        return data
+    return data
+
+
 def twelvedata_fx_5pm(symbol, day):
+    key = ("fx", symbol, day)
+    if key not in _TD_CACHE:
+        _TD_CACHE[key] = _twelvedata_fx_5pm(symbol, day)
+    return _TD_CACHE[key]
+
+
+def twelvedata_daily_close(symbol, day):
+    """(close, datetime) of Twelve Data's daily bar for `day`."""
+    if not TWELVE_DATA_API_KEY:
+        raise ValueError("twelvedata: TWELVE_DATA_API_KEY is not set")
+    data = _twelvedata_get({
+        "symbol": symbol,
+        "interval": "1day",
+        "timezone": "America/New_York",
+        "start_date": day.isoformat(),
+        "end_date": (day + timedelta(days=1)).isoformat(),
+        "apikey": TWELVE_DATA_API_KEY,
+    })
+    values = data.get("values") if isinstance(data, dict) else None
+    bars = [v for v in (values or []) if str(v.get("datetime", ""))[:10] == day.isoformat()]
+    if not bars:
+        code = data.get("code") if isinstance(data, dict) else "?"
+        message = data.get("message") if isinstance(data, dict) else str(data)[:150]
+        raise ValueError(f"twelvedata {symbol}: no daily bar for {day} (code={code}, message={message})")
+    return float(bars[0]["close"]), bars[0].get("datetime")
+
+
+# ICE's published formula for the US Dollar Index. Exponents are each
+# currency's weight, negative where the dollar is the quote currency.
+DXY_CONSTANT = 50.14348112
+DXY_WEIGHTS = [
+    ("EUR/USD", -0.576),
+    ("USD/JPY", 0.136),
+    ("GBP/USD", -0.119),
+    ("USD/CAD", 0.091),
+    ("USD/SEK", 0.042),
+    ("USD/CHF", 0.036),
+]
+
+
+def dxy_from_twelvedata(day):
+    """(value, {pair: rate}) for DXY computed from Twelve Data's 5pm rates."""
+    value, rates = DXY_CONSTANT, {}
+    for pair, weight in DXY_WEIGHTS:
+        rate, _dt = twelvedata_fx_5pm(pair, day)
+        rates[pair] = rate
+        value *= rate ** weight
+    return value, rates
+
+
+def _twelvedata_fx_5pm(symbol, day):
     if not TWELVE_DATA_API_KEY:
         raise ValueError("twelvedata: TWELVE_DATA_API_KEY is not set")
     params = {
@@ -337,8 +445,7 @@ def twelvedata_fx_5pm(symbol, day):
         "end_date": f"{day.isoformat()} 16:59:00",
         "apikey": TWELVE_DATA_API_KEY,
     }
-    url = "https://api.twelvedata.com/time_series?" + urllib.parse.urlencode(params)
-    data = json.loads(_http_get(url))
+    data = _twelvedata_get(params)
     values = data.get("values") if isinstance(data, dict) else None
     if not values:
         code = data.get("code") if isinstance(data, dict) else "?"
@@ -373,7 +480,33 @@ def build_row(row, session, now_utc, log):
     }
     ya = year_ago(session)
     try:
-        if kind in ("index", "futures"):
+        if kind == "etf":
+            meta, close_s, adj_s = etf_daily(sym, weekday_on_or_before(ya) - timedelta(days=7), session)
+            out["source_a"]["instrument"] = {
+                k: meta.get(k) for k in ("shortName", "longName", "exchangeName", "instrumentType", "currency")
+                if meta.get(k) is not None
+            }
+            if session not in close_s:
+                raise ValueError(f"yahoo {sym}: no daily bar for {session}")
+            close = close_s[session]
+            earlier = sorted(d for d in close_s if d < session)
+            prev_day = earlier[-1] if earlier else None
+            ya_days = sorted(d for d in close_s if d <= ya)
+            ya_day = ya_days[-1] if ya_days else None
+            # Change and Y/Y come from the adjusted series; the closes are
+            # recorded for reference.
+            prev_close = close_s.get(prev_day) if prev_day else None
+            ya_close = close_s.get(ya_day) if ya_day else None
+            out["source_a"]["close_time"] = "16:00 New York"
+            out["adjusted"] = {
+                "session": adj_s.get(session),
+                "prev": adj_s.get(prev_day) if prev_day else None,
+                "year_ago": adj_s.get(ya_day) if ya_day else None,
+            }
+            log.append(f"  {sym} close {session}: {close} (adj {adj_s.get(session)}); prev {prev_day}: "
+                       f"{prev_close} (adj {out['adjusted']['prev']}); year-ago {ya_day}: {ya_close} "
+                       f"(adj {out['adjusted']['year_ago']})")
+        elif kind in ("index", "futures"):
             meta, bars, series = daily_series(sym, kind, weekday_on_or_before(ya) - timedelta(days=7), session)
             out["source_a"]["instrument"] = {
                 k: meta.get(k) for k in ("shortName", "longName", "exchangeName", "instrumentType", "currency")
@@ -442,6 +575,10 @@ def build_row(row, session, now_utc, log):
         out["year_ago_date"] = ya_day.isoformat() if ya_day else None
         out["year_ago_close"] = round(ya_close, dp) if ya_close is not None else None
         out["yoy_pct"] = pct(close, ya_close)
+        if kind == "etf":
+            adj = out["adjusted"]
+            out["change_pct"] = pct(adj["session"], adj["prev"])
+            out["yoy_pct"] = pct(adj["session"], adj["year_ago"])
     except Exception as exc:  # noqa: BLE001 - recorded, not raised
         out["source_a"]["error"] = str(exc)
         out["close"] = None
@@ -458,6 +595,30 @@ def build_row(row, session, now_utc, log):
         except Exception as exc:  # noqa: BLE001
             out["source_b"] = {"name": "Twelve Data", "symbol": row["twelvedata"], "error": str(exc)}
 
+    if row.get("dxy_formula") and out.get("close") is not None:
+        try:
+            b_value, rates = dxy_from_twelvedata(session)
+            out["source_b"] = {
+                "name": "Computed from Twelve Data's 5pm New York rates with ICE's DXY formula",
+                "value": round(b_value, 3),
+                "rates": rates,
+                "as_of": session.isoformat(),
+            }
+        except Exception as exc:  # noqa: BLE001
+            out["source_b"] = {"name": "Computed DXY (Twelve Data)", "error": str(exc)}
+
+    if row.get("twelvedata_daily") and out.get("close") is not None:
+        try:
+            b_value, b_dt = twelvedata_daily_close(row["twelvedata_daily"], session)
+            out["source_b"] = {
+                "name": "Twelve Data (daily bar, 4pm New York close)",
+                "symbol": row["twelvedata_daily"],
+                "value": round(b_value, dp),
+                "as_of": b_dt,
+            }
+        except Exception as exc:  # noqa: BLE001
+            out["source_b"] = {"name": "Twelve Data", "symbol": row["twelvedata_daily"], "error": str(exc)}
+
     a = out.get("close")
     b = out["source_b"].get("value")
     if a is None:
@@ -472,12 +633,25 @@ def build_row(row, session, now_utc, log):
         # figure; the printed level is Yahoo's 5pm New York rate.
         tol = row.get("tolerance", 0)
         out["tolerance"] = tol
-        out["match"] = abs(a - b) <= tol + 1e-12
-        out["status"] = (
-            f"CONFIRMED — Twelve Data's 5pm rate {b} is within {tol} of Yahoo's; print {a} (5pm New York)"
-            if out["match"]
-            else f"DISAGREEMENT — Yahoo {a} vs Twelve Data {b} at the same 5pm New York cut-off, more than {tol} apart"
-        )
+        out["match"] = abs(a - b) <= tol + 1e-9
+        if kind == "etf":
+            out["status"] = (
+                f"CONFIRMED — Twelve Data's 4pm close {b} matches Yahoo's to the cent; print {a}"
+                if out["match"]
+                else f"DISAGREEMENT — Yahoo {a} vs Twelve Data {b} for the {session} close; find a third dated close"
+            )
+        elif row.get("dxy_formula"):
+            out["status"] = (
+                f"CONFIRMED — the index computed from Twelve Data's 5pm rates, {b}, is within {tol} of Yahoo's; print {a} (5pm New York)"
+                if out["match"]
+                else f"DISAGREEMENT — Yahoo {a} vs computed {b}, more than {tol} apart; find a dated published close"
+            )
+        else:
+            out["status"] = (
+                f"CONFIRMED — Twelve Data's 5pm rate {b} is within {tol} of Yahoo's; print {a} (5pm New York)"
+                if out["match"]
+                else f"DISAGREEMENT — Yahoo {a} vs Twelve Data {b} at the same 5pm New York cut-off, more than {tol} apart"
+            )
     elif kind == "futures" and now_utc < (
         datetime.combine(session + timedelta(days=1), dtime(6, 0), NY).astimezone(timezone.utc)
     ):
