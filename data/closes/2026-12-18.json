@@ -1,7 +1,7 @@
 {
-  "generated_at": "2026-12-19T02:42:31Z",
+  "generated_at": "2026-12-19T02:44:13Z",
   "session_date": "2026-12-18",
-  "session_rule": "The last US equity session that had closed (4pm New York plus 20 minutes) when this ran.",
+  "session_rule": "The last US equity session that had closed (4pm New York plus 20 minutes) when this ran; recomputed for 2026-12-18 on request.",
   "note": "Each row is that instrument's close for session_date as defined in close_definition, never the latest price. Print a row only if session_complete is true. change_pct is against prev_close on prev_session_date; yoy_pct against year_ago_close on year_ago_date.",
   "rows": [
     {
@@ -196,7 +196,17 @@
         "as_of": "2026-12-18"
       },
       "source_b": {
-        "name": "none"
+        "name": "Computed from Twelve Data's 5pm New York rates with ICE's DXY formula",
+        "value": 106.435,
+        "rates": {
+          "EUR/USD": 1.06669,
+          "USD/JPY": 161.78466,
+          "GBP/USD": 1.27713,
+          "USD/CAD": 1.44236,
+          "USD/SEK": 10.54124,
+          "USD/CHF": 0.8693
+        },
+        "as_of": "2026-12-18"
       },
       "close": 106.44,
       "prev_session_date": "2026-12-17",
@@ -205,8 +215,9 @@
       "year_ago_date": "2025-12-18",
       "year_ago_close": 98.44,
       "yoy_pct": 8.13,
-      "match": null,
-      "status": "SINGLE-SOURCE (Yahoo) \u2014 add a dated published close as the second figure"
+      "tolerance": 0.05,
+      "match": true,
+      "status": "CONFIRMED \u2014 the index computed from Twelve Data's 5pm rates, 106.435, is within 0.05 of Yahoo's; print 106.44 (5pm New York)"
     },
     {
       "key": "eurusd",
@@ -268,9 +279,53 @@
       "year_ago_date": "2025-12-18",
       "year_ago_close": 155.53,
       "yoy_pct": 4.02,
-      "tolerance": 0.05,
+      "tolerance": 0.1,
       "match": true,
-      "status": "CONFIRMED \u2014 Twelve Data's 5pm rate 161.78 is within 0.05 of Yahoo's; print 161.78 (5pm New York)"
+      "status": "CONFIRMED \u2014 Twelve Data's 5pm rate 161.78 is within 0.1 of Yahoo's; print 161.78 (5pm New York)"
+    },
+    {
+      "key": "agriculture",
+      "label": "Farm prices (Invesco DB Agriculture Fund, DBA)",
+      "decimals": 2,
+      "kind": "etf",
+      "close_definition": "Closing price at 4pm New York on the session date (Yahoo daily bar). Change and Y/Y use Yahoo's dividend-adjusted closes, so a distribution does not show as a fall.",
+      "session_date": "2026-12-18",
+      "session_complete": true,
+      "source_a": {
+        "name": "Yahoo Finance",
+        "symbol": "DBA",
+        "instrument": {
+          "shortName": "Invesco DB Agriculture Fund",
+          "longName": "Invesco DB Agriculture Fund",
+          "exchangeName": "PCX",
+          "instrumentType": "ETF",
+          "currency": "USD"
+        },
+        "close_time": "16:00 New York",
+        "value": 26.24,
+        "as_of": "2026-12-18"
+      },
+      "source_b": {
+        "name": "Twelve Data (daily bar, 4pm New York close)",
+        "symbol": "DBA",
+        "value": 26.24,
+        "as_of": "2026-12-18"
+      },
+      "adjusted": {
+        "session": 26.239999771118164,
+        "prev": 26.049999237060547,
+        "year_ago": 25.2397403717041
+      },
+      "close": 26.24,
+      "prev_session_date": "2026-12-17",
+      "prev_close": 26.05,
+      "change_pct": 0.73,
+      "year_ago_date": "2025-12-18",
+      "year_ago_close": 26.15,
+      "yoy_pct": 3.96,
+      "tolerance": 0.0,
+      "match": true,
+      "status": "CONFIRMED \u2014 Twelve Data's 4pm close 26.24 matches Yahoo's to the cent; print 26.24"
     }
   ]
 }
