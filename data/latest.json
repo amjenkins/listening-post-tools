@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-25T03:25:04Z",
+  "generated_at": "2026-12-25T22:49:21Z",
   "session_date": "2026-12-24",
   "session_rule": "The last US equity session that had closed (4pm New York plus 20 minutes) when this ran.",
   "note": "Each row is that instrument's close for session_date as defined in close_definition, never the latest price. Print a row only if session_complete is true. change_pct is against prev_close on prev_session_date; yoy_pct against year_ago_close on year_ago_date.",
@@ -93,21 +93,21 @@
           "currency": "USD"
         },
         "close_time": "futures trading day ending 17:00 New York",
-        "value": 88.22,
+        "value": 90.8,
         "as_of": "2026-12-24"
       },
       "source_b": {
         "name": "none"
       },
-      "close": 88.22,
+      "close": 90.8,
       "prev_session_date": "2026-12-23",
       "prev_close": 90.65,
-      "change_pct": -2.68,
+      "change_pct": 0.17,
       "year_ago_date": "2025-12-24",
       "year_ago_close": 62.24,
-      "yoy_pct": 41.74,
+      "yoy_pct": 45.89,
       "match": null,
-      "status": "LAST TRADE, NOT SETTLEMENT \u2014 on the session night this bar can be the last trade; print the exchange settlement from a published report (Reuters, DTN, Dow Jones or CME)"
+      "status": "SINGLE-SOURCE (Yahoo) \u2014 add a dated published close as the second figure"
     },
     {
       "key": "wti_crude",
@@ -141,7 +141,7 @@
       "year_ago_close": 58.35,
       "yoy_pct": 38.7,
       "match": null,
-      "status": "LAST TRADE, NOT SETTLEMENT \u2014 on the session night this bar can be the last trade; print the exchange settlement from a published report (Reuters, DTN, Dow Jones or CME)"
+      "status": "SINGLE-SOURCE (Yahoo) \u2014 add a dated published close as the second figure"
     },
     {
       "key": "gold",
