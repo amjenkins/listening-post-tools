@@ -232,10 +232,13 @@ def etf_daily(symbol, first_day, last_day):
     return result.get("meta") or {}, close_s, adj_s
 
 
-def fx_close_at_5pm(symbol, day, want_meta=False):
+def fx_close_at_5pm(symbol, day, want_meta=False, to_5pm=False):
     """(close, bar_start_ny) of the hourly bar that ends at 5pm New York on
     `day`, or the last hourly bar before 5pm if that one is missing.
-    With want_meta, (close, bar_start_ny, meta)."""
+    With want_meta, (close, bar_start_ny, meta). With to_5pm, for currencies,
+    which trade through 5pm on every session, a missing 4pm-5pm bar is an
+    error: Yahoo can lack the last hours for a while (24 December 2026, 7:33pm:
+    the newest bar ended at 3pm), and an earlier hour is not the 5pm rate."""
     start = datetime.combine(day, dtime(0, 0), NY)
     end = datetime.combine(day, dtime(18, 0), NY)
     meta, bars = yahoo_chart(symbol, start, end, "1h")
@@ -247,6 +250,8 @@ def fx_close_at_5pm(symbol, day, want_meta=False):
             best = (close, start_ny)
     if best is None:
         raise ValueError(f"yahoo {symbol}: no hourly bar before 5pm New York on {day}")
+    if to_5pm and best[1].time() < dtime(16, 0):
+        raise ValueError(f"yahoo {symbol}: no 4pm-5pm bar on {day}; the last starts at {best[1]:%H:%M}")
     return (best[0], best[1], meta) if want_meta else best
 
 
@@ -560,7 +565,8 @@ def build_row(row, session, now_utc, log):
                 "16:00 New York" if kind == "index" else "futures trading day ending 17:00 New York"
             )
         else:
-            close, bar_ny, meta = fx_close_at_5pm(sym, session, want_meta=True)
+            to_5pm = bool(row.get("twelvedata"))
+            close, bar_ny, meta = fx_close_at_5pm(sym, session, want_meta=True, to_5pm=to_5pm)
             if kind == "futures_5pm":
                 close, observed_at, how = futures_5pm_price(sym, row["key"], session, now_utc)
                 out["source_a"]["observed_at"] = observed_at
@@ -590,11 +596,11 @@ def build_row(row, session, now_utc, log):
                     prev_close, _obs, prev_how = futures_5pm_price(sym, row["key"], prev_day, now_utc)
                     out["source_a"]["prev_how"] = prev_how
                 else:
-                    prev_close, _ = fx_close_at_5pm(sym, prev_day)
+                    prev_close, _ = fx_close_at_5pm(sym, prev_day, to_5pm=to_5pm)
             except ValueError as exc:
                 log.append(f"  {sym} previous session: {exc}")
             try:
-                ya_close, _ = fx_close_at_5pm(sym, ya_day)
+                ya_close, _ = fx_close_at_5pm(sym, ya_day, to_5pm=to_5pm)
             except ValueError as exc:
                 log.append(f"  {sym} year-ago session: {exc}")
             log.append(f"  {sym} 5pm NY {session}: {close}; prev {prev_day}: {prev_close}; year-ago {ya_day}: {ya_close}")
