@@ -21,8 +21,8 @@ recurring." The cause was in this job:
 
 This version:
 - Works out the session being reported (the last US equity session that has
-  closed, from the S&P 500's own trading calendar) and takes each
-  instrument's figure *for that date*, never "the latest bar".
+  closed) and takes each instrument's figure *for that date*, never "the
+  latest bar".
 - Uses a defined close for each row: the official index close at 4pm New
   York for the S&P 500 and Nasdaq Composite; the 5pm New York rate for the
   dollar index and FX (the market's usual daily cut-off); the daily bar for
@@ -36,6 +36,18 @@ This version:
   which waits for it, so GitHub's schedule delays no longer matter.
 - `session_date` can be given as an input to recompute a past session. Such
   runs write only data/closes/<date>.json and leave data/latest.json alone.
+
+What changed on 24 December 2026, and why
+----------------------------------------
+On 23 December 2026 the S&P 500, Nasdaq Composite and DBA rows compared
+Wednesday with Monday. Yahoo's daily series had no close for Tuesday 22
+December when the feed ran at 5:49pm (it was there the night before and again
+later that night), and the code took "the previous session" to be the newest
+earlier date Yahoo had a close for. The dates now come from the exchange's
+holiday rules (`is_session`), for every row, and never from which bars Yahoo
+returned. If Yahoo lacks the previous session's close, the feed uses the one
+it recorded for that date in data/closes/; if there is none, prev_close is
+empty, never an older day's.
 
 Sources: Yahoo Finance's chart API for every row. A second source where a
 like-for-like one is reachable: Twelve Data's hourly series at 5pm New York
@@ -238,20 +250,6 @@ def fx_close_at_5pm(symbol, day, want_meta=False):
     return (best[0], best[1], meta) if want_meta else best
 
 
-def last_5pm_on_or_before(symbol, day, tries=5):
-    """(day, close) for the latest weekday on or before `day` that has an
-    hourly bar before 5pm New York."""
-    last_exc = None
-    for _ in range(tries):
-        try:
-            close, _bar = fx_close_at_5pm(symbol, day)
-            return day, close
-        except ValueError as exc:
-            last_exc = exc
-            day = previous_weekday(day)
-    raise ValueError(f"yahoo {symbol}: no 5pm bar in the {tries} weekdays to {day} ({last_exc})")
-
-
 def night_window(day):
     """The evening when `day`'s 5pm futures price can be read as it was:
     from 5pm New York until midnight. Yahoo can later replace a session's
@@ -291,6 +289,20 @@ def recorded_5pm(key, day):
     return None
 
 
+def recorded_row(key, day):
+    """The row the feed stored for `day` in data/closes/, if it has a finished
+    close, else None."""
+    try:
+        with open(f"data/closes/{day.isoformat()}.json", encoding="utf-8") as f:
+            stored = json.load(f)
+    except (OSError, ValueError):
+        return None
+    for r in stored.get("rows", []):
+        if r.get("key") == key and r.get("close") is not None and r.get("session_complete"):
+            return r
+    return None
+
+
 def futures_5pm_price(symbol, key, day, now_utc):
     """(close, observed_at or None, how) for `day`'s 5pm New York price.
     A figure recorded on the session night wins; otherwise Yahoo is read,
@@ -305,31 +317,62 @@ def futures_5pm_price(symbol, key, day, now_utc):
     return close, None, "read after the session night (may be the settlement)"
 
 
-def last_5pm_futures_on_or_before(symbol, key, day, now_utc, tries=5):
-    """(day, close, how) for the latest weekday on or before `day` with a
-    5pm bar; steps back over COMEX holidays."""
-    last_exc = None
-    for _ in range(tries):
-        try:
-            close, _obs, how = futures_5pm_price(symbol, key, day, now_utc)
-            return day, close, how
-        except ValueError as exc:
-            last_exc = exc
-            day = previous_weekday(day)
-    raise ValueError(f"yahoo {symbol}: no 5pm bar in the {tries} weekdays to {day} ({last_exc})")
+# ---------------------------------------------------------------------------
+# Trading calendar
+# ---------------------------------------------------------------------------
+
+# Closures the exchange announces at short notice (for example a national day
+# of mourning). Add the date here; the rules below cannot know it.
+UNSCHEDULED_CLOSURES = set()
 
 
-def previous_weekday(day):
-    day -= timedelta(days=1)
-    while day.weekday() >= 5:
+def nyse_holidays(year):
+    """The NYSE's full-day holidays in `year`, from its published rules. Every
+    row, currencies and futures included, is compared on these dates."""
+    def nth(month, weekday, n):
+        first = date(year, month, 1)
+        return first + timedelta(days=(weekday - first.weekday()) % 7 + 7 * (n - 1))
+
+    def observed(day):  # Saturday moves to Friday, Sunday to Monday
+        return day + timedelta(days={5: -1, 6: 1}.get(day.weekday(), 0))
+
+    # Easter Sunday (Gregorian calendar, anonymous algorithm)
+    a, b, c = year % 19, year // 100, year % 100
+    d = (19 * a + b - b // 4 - (b - (b + 8) // 25 + 1) // 3 + 15) % 30
+    e = (32 + 2 * (b % 4) + 2 * (c // 4) - d - c % 4) % 7
+    f = d + e - 7 * ((a + 11 * d + 22 * e) // 451) + 114
+    easter = date(year, f // 31, f % 31 + 1)
+
+    memorial = date(year, 5, 31)
+    memorial -= timedelta(days=memorial.weekday())
+    days = {
+        nth(1, 0, 3),                    # Martin Luther King Jr. Day
+        nth(2, 0, 3),                    # Washington's Birthday
+        easter - timedelta(days=2),      # Good Friday
+        memorial,                        # Memorial Day
+        observed(date(year, 6, 19)),     # Juneteenth
+        observed(date(year, 7, 4)),      # Independence Day
+        nth(9, 0, 1),                    # Labor Day
+        nth(11, 3, 4),                   # Thanksgiving
+        observed(date(year, 12, 25)),    # Christmas
+    }
+    if date(year, 1, 1).weekday() != 5:  # a Saturday New Year's Day is not observed
+        days.add(observed(date(year, 1, 1)))
+    return days
+
+
+def is_session(day):
+    return day.weekday() < 5 and day not in nyse_holidays(day.year) and day not in UNSCHEDULED_CLOSURES
+
+
+def session_on_or_before(day):
+    while not is_session(day):
         day -= timedelta(days=1)
     return day
 
 
-def weekday_on_or_before(day):
-    while day.weekday() >= 5:
-        day -= timedelta(days=1)
-    return day
+def previous_session(day):
+    return session_on_or_before(day - timedelta(days=1))
 
 
 def year_ago(day):
@@ -344,18 +387,12 @@ def year_ago(day):
 # ---------------------------------------------------------------------------
 
 def reported_session(now_utc, override=None):
-    """The last US equity session that has closed, from the S&P 500's own
-    daily bars (so weekends and market holidays are handled by the
-    exchange calendar, not by a hand-kept list)."""
+    """The last US equity session that has closed, by the exchange calendar."""
     if override:
         return date.fromisoformat(override)
     now_ny = now_utc.astimezone(NY)
-    _meta, _bars, series = daily_series("^GSPC", "index", now_ny.date() - timedelta(days=12), now_ny.date())
     cutoff = datetime.combine(now_ny.date(), SESSION_END["index"], NY) + timedelta(minutes=SETTLE_MINUTES)
-    done = [d for d in series if d < now_ny.date() or (d == now_ny.date() and now_ny >= cutoff)]
-    if not done:
-        raise ValueError("no completed S&P 500 session in the last 12 days")
-    return max(done)
+    return session_on_or_before(now_ny.date() if now_ny >= cutoff else now_ny.date() - timedelta(days=1))
 
 
 def session_complete(kind, session, now_utc):
@@ -478,10 +515,12 @@ def build_row(row, session, now_utc, log):
         "source_a": {"name": "Yahoo Finance", "symbol": sym},
         "source_b": {"name": "none"},
     }
-    ya = year_ago(session)
+    # The two comparison dates come from the calendar, the same for every row.
+    prev_day = previous_session(session)
+    ya_day = session_on_or_before(year_ago(session))
     try:
         if kind == "etf":
-            meta, close_s, adj_s = etf_daily(sym, weekday_on_or_before(ya) - timedelta(days=7), session)
+            meta, close_s, adj_s = etf_daily(sym, ya_day - timedelta(days=7), session)
             out["source_a"]["instrument"] = {
                 k: meta.get(k) for k in ("shortName", "longName", "exchangeName", "instrumentType", "currency")
                 if meta.get(k) is not None
@@ -489,25 +528,21 @@ def build_row(row, session, now_utc, log):
             if session not in close_s:
                 raise ValueError(f"yahoo {sym}: no daily bar for {session}")
             close = close_s[session]
-            earlier = sorted(d for d in close_s if d < session)
-            prev_day = earlier[-1] if earlier else None
-            ya_days = sorted(d for d in close_s if d <= ya)
-            ya_day = ya_days[-1] if ya_days else None
             # Change and Y/Y come from the adjusted series; the closes are
             # recorded for reference.
-            prev_close = close_s.get(prev_day) if prev_day else None
-            ya_close = close_s.get(ya_day) if ya_day else None
+            prev_close = close_s.get(prev_day)
+            ya_close = close_s.get(ya_day)
             out["source_a"]["close_time"] = "16:00 New York"
             out["adjusted"] = {
                 "session": adj_s.get(session),
-                "prev": adj_s.get(prev_day) if prev_day else None,
-                "year_ago": adj_s.get(ya_day) if ya_day else None,
+                "prev": adj_s.get(prev_day),
+                "year_ago": adj_s.get(ya_day),
             }
             log.append(f"  {sym} close {session}: {close} (adj {adj_s.get(session)}); prev {prev_day}: "
                        f"{prev_close} (adj {out['adjusted']['prev']}); year-ago {ya_day}: {ya_close} "
                        f"(adj {out['adjusted']['year_ago']})")
         elif kind in ("index", "futures"):
-            meta, bars, series = daily_series(sym, kind, weekday_on_or_before(ya) - timedelta(days=7), session)
+            meta, bars, series = daily_series(sym, kind, ya_day - timedelta(days=7), session)
             out["source_a"]["instrument"] = {
                 k: meta.get(k) for k in ("shortName", "longName", "exchangeName", "instrumentType", "currency")
                 if meta.get(k) is not None
@@ -519,12 +554,8 @@ def build_row(row, session, now_utc, log):
             if session not in series:
                 raise ValueError(f"yahoo {sym}: no daily bar for {session}")
             close = series[session]
-            earlier = sorted(d for d in series if d < session)
-            prev_day = earlier[-1] if earlier else None
-            ya_days = sorted(d for d in series if d <= ya)
-            ya_day = ya_days[-1] if ya_days else None
-            prev_close = series.get(prev_day) if prev_day else None
-            ya_close = series.get(ya_day) if ya_day else None
+            prev_close = series.get(prev_day)
+            ya_close = series.get(ya_day)
             out["source_a"]["close_time"] = (
                 "16:00 New York" if kind == "index" else "futures trading day ending 17:00 New York"
             )
@@ -553,26 +584,45 @@ def build_row(row, session, now_utc, log):
                             + f" at {m2.get('regularMarketTime')}")
                     except Exception as exc:  # noqa: BLE001
                         log.append(f"  {sym} {iv} bars {session}: error {exc}")
-            prev_day = previous_weekday(session)
-            ya_day = weekday_on_or_before(ya)
-            if kind == "futures_5pm":
-                # COMEX shuts on exchange holidays (25 December, Good Friday),
-                # so step back to the last weekday that has a 5pm bar.
-                prev_day, prev_close, prev_how = last_5pm_futures_on_or_before(sym, row["key"], prev_day, now_utc)
-                ya_day, ya_close = last_5pm_on_or_before(sym, ya_day)
-                out["source_a"]["prev_how"] = prev_how
-            else:
-                prev_close, _ = fx_close_at_5pm(sym, prev_day)
+            prev_close = ya_close = None
+            try:
+                if kind == "futures_5pm":
+                    prev_close, _obs, prev_how = futures_5pm_price(sym, row["key"], prev_day, now_utc)
+                    out["source_a"]["prev_how"] = prev_how
+                else:
+                    prev_close, _ = fx_close_at_5pm(sym, prev_day)
+            except ValueError as exc:
+                log.append(f"  {sym} previous session: {exc}")
+            try:
                 ya_close, _ = fx_close_at_5pm(sym, ya_day)
+            except ValueError as exc:
+                log.append(f"  {sym} year-ago session: {exc}")
             log.append(f"  {sym} 5pm NY {session}: {close}; prev {prev_day}: {prev_close}; year-ago {ya_day}: {ya_close}")
+
+        # Yahoo can lack the previous session's close for a few hours. Use the
+        # one this feed recorded for that date. Not for oil: its recorded
+        # figure can be the last trade rather than the settlement.
+        if prev_close is None and kind != "futures":
+            rec = recorded_row(row["key"], prev_day)
+            if rec:
+                prev_close = rec["close"]
+                out["source_a"]["prev_how"] = "recorded by this feed; Yahoo had no close for that date"
+                if kind == "etf":
+                    # Adjusted by the same factor as the days either side. If
+                    # those differ, a distribution fell in between: leave it.
+                    before = max((d for d in close_s if d < prev_day), default=None)
+                    f0 = adj_s[before] / close_s[before] if before else None
+                    f1 = adj_s[session] / close_s[session]
+                    if f0 is not None and abs(f0 - f1) < 1e-4:
+                        out["adjusted"]["prev"] = prev_close * f1
 
         out["source_a"]["value"] = round(close, dp)
         out["source_a"]["as_of"] = session.isoformat()
         out["close"] = round(close, dp)
-        out["prev_session_date"] = prev_day.isoformat() if prev_day else None
+        out["prev_session_date"] = prev_day.isoformat()
         out["prev_close"] = round(prev_close, dp) if prev_close is not None else None
         out["change_pct"] = pct(close, prev_close)
-        out["year_ago_date"] = ya_day.isoformat() if ya_day else None
+        out["year_ago_date"] = ya_day.isoformat()
         out["year_ago_close"] = round(ya_close, dp) if ya_close is not None else None
         out["yoy_pct"] = pct(close, ya_close)
         if kind == "etf":
@@ -693,7 +743,14 @@ def main():
 
     rows = []
     for row in ROWS:
-        rows.append(build_row(row, session, now_utc, log))
+        built = build_row(row, session, now_utc, log)
+        if built["close"] is None:
+            # A later run must not wipe a close already recorded for this session.
+            kept = recorded_row(row["key"], session)
+            if kept:
+                log.append(f"  {row['yahoo']}: kept the close recorded earlier ({built['source_a'].get('error')})")
+                built = kept
+        rows.append(built)
         time.sleep(1)
 
     payload = {
