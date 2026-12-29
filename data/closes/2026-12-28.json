@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-28T22:49:30Z",
+  "generated_at": "2026-12-29T03:46:38Z",
   "session_date": "2026-12-28",
   "session_rule": "The last US equity session that had closed (4pm New York plus 20 minutes) when this ran.",
   "note": "Each row is that instrument's close for session_date as defined in close_definition, never the latest price. Print a row only if session_complete is true. change_pct is against prev_close on prev_session_date; yoy_pct against year_ago_close on year_ago_date.",
@@ -93,19 +93,19 @@
           "currency": "USD"
         },
         "close_time": "futures trading day ending 17:00 New York",
-        "value": 88.07,
+        "value": 90.15,
         "as_of": "2026-12-28"
       },
       "source_b": {
         "name": "none"
       },
-      "close": 88.07,
+      "close": 90.15,
       "prev_session_date": "2026-12-24",
       "prev_close": 90.8,
-      "change_pct": -3.01,
+      "change_pct": -0.72,
       "year_ago_date": "2025-12-26",
       "year_ago_close": 60.64,
-      "yoy_pct": 45.23,
+      "yoy_pct": 48.66,
       "match": null,
       "status": "LAST TRADE, NOT SETTLEMENT \u2014 on the session night this bar can be the last trade; print the exchange settlement from a published report (Reuters, DTN, Dow Jones or CME)"
     },
@@ -127,19 +127,19 @@
           "currency": "USD"
         },
         "close_time": "futures trading day ending 17:00 New York",
-        "value": 80.12,
+        "value": 79.89,
         "as_of": "2026-12-28"
       },
       "source_b": {
         "name": "none"
       },
-      "close": 80.12,
+      "close": 79.89,
       "prev_session_date": "2026-12-24",
       "prev_close": 80.93,
-      "change_pct": -1.0,
+      "change_pct": -1.29,
       "year_ago_date": "2025-12-26",
       "year_ago_close": 56.74,
-      "yoy_pct": 41.21,
+      "yoy_pct": 40.8,
       "match": null,
       "status": "LAST TRADE, NOT SETTLEMENT \u2014 on the session night this bar can be the last trade; print the exchange settlement from a published report (Reuters, DTN, Dow Jones or CME)"
     },
@@ -155,14 +155,14 @@
         "name": "Yahoo Finance",
         "symbol": "GC=F",
         "observed_at": "2026-12-28T22:49:30Z",
-        "how": "read on the session night",
+        "how": "recorded on the session night",
         "instrument": {
           "shortName": "Gold Feb 27",
           "exchangeName": "CMX",
           "instrumentType": "FUTURE",
           "currency": "USD"
         },
-        "close_time": "17:59 New York",
+        "close_time": "17:00 New York",
         "prev_how": "recorded on the session night",
         "value": 3607.0,
         "as_of": "2026-12-28"
@@ -308,7 +308,7 @@
       "source_b": {
         "name": "Twelve Data (daily bar, 4pm New York close)",
         "symbol": "DBA",
-        "value": 25.49,
+        "value": 25.5,
         "as_of": "2026-12-28"
       },
       "adjusted": {
@@ -324,8 +324,8 @@
       "year_ago_close": 25.66,
       "yoy_pct": -0.62,
       "tolerance": 0.0,
-      "match": false,
-      "status": "DISAGREEMENT \u2014 Yahoo 25.5 vs Twelve Data 25.49 for the 2026-12-28 close; find a third dated close"
+      "match": true,
+      "status": "CONFIRMED \u2014 Twelve Data's 4pm close 25.5 matches Yahoo's to the cent; print 25.5"
     }
   ]
 }
