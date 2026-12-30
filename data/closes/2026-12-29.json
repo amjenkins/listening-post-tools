@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-30T01:56:38Z",
+  "generated_at": "2026-12-30T03:45:18Z",
   "session_date": "2026-12-29",
   "session_rule": "The last US equity session that had closed (4pm New York plus 20 minutes) when this ran.",
   "note": "Each row is that instrument's close for session_date as defined in close_definition, never the latest price. Print a row only if session_complete is true. change_pct is against prev_close on prev_session_date; yoy_pct against year_ago_close on year_ago_date.",
@@ -93,19 +93,19 @@
           "currency": "USD"
         },
         "close_time": "futures trading day ending 17:00 New York",
-        "value": 86.92,
+        "value": 89.37,
         "as_of": "2026-12-29"
       },
       "source_b": {
         "name": "none"
       },
-      "close": 86.92,
+      "close": 89.37,
       "prev_session_date": "2026-12-28",
       "prev_close": 90.15,
-      "change_pct": -3.58,
+      "change_pct": -0.87,
       "year_ago_date": "2025-12-29",
       "year_ago_close": 61.94,
-      "yoy_pct": 40.33,
+      "yoy_pct": 44.28,
       "match": null,
       "status": "LAST TRADE, NOT SETTLEMENT \u2014 on the session night this bar can be the last trade; print the exchange settlement from a published report (Reuters, DTN, Dow Jones or CME)"
     },
@@ -127,19 +127,19 @@
           "currency": "USD"
         },
         "close_time": "futures trading day ending 17:00 New York",
-        "value": 78.75,
+        "value": 78.93,
         "as_of": "2026-12-29"
       },
       "source_b": {
         "name": "none"
       },
-      "close": 78.75,
+      "close": 78.93,
       "prev_session_date": "2026-12-28",
       "prev_close": 79.89,
-      "change_pct": -1.43,
+      "change_pct": -1.2,
       "year_ago_date": "2025-12-29",
       "year_ago_close": 58.08,
-      "yoy_pct": 35.59,
+      "yoy_pct": 35.9,
       "match": null,
       "status": "LAST TRADE, NOT SETTLEMENT \u2014 on the session night this bar can be the last trade; print the exchange settlement from a published report (Reuters, DTN, Dow Jones or CME)"
     },
@@ -231,7 +231,7 @@
         "name": "Yahoo Finance",
         "symbol": "EURUSD=X",
         "close_time": "17:00 New York",
-        "value": 1.0628,
+        "value": 1.0627,
         "as_of": "2026-12-29"
       },
       "source_b": {
@@ -240,16 +240,16 @@
         "value": 1.0625,
         "as_of": "2026-12-29 16:00:00"
       },
-      "close": 1.0628,
+      "close": 1.0627,
       "prev_session_date": "2026-12-28",
       "prev_close": 1.0671,
-      "change_pct": -0.4,
+      "change_pct": -0.41,
       "year_ago_date": "2025-12-29",
       "year_ago_close": 1.1777,
-      "yoy_pct": -9.76,
+      "yoy_pct": -9.77,
       "tolerance": 0.0005,
       "match": true,
-      "status": "CONFIRMED \u2014 Twelve Data's 5pm rate 1.0625 is within 0.0005 of Yahoo's; print 1.0628 (5pm New York)"
+      "status": "CONFIRMED \u2014 Twelve Data's 5pm rate 1.0625 is within 0.0005 of Yahoo's; print 1.0627 (5pm New York)"
     },
     {
       "key": "usdjpy",
@@ -263,7 +263,7 @@
         "name": "Yahoo Finance",
         "symbol": "JPY=X",
         "close_time": "17:00 New York",
-        "value": 162.74,
+        "value": 162.75,
         "as_of": "2026-12-29"
       },
       "source_b": {
@@ -272,16 +272,16 @@
         "value": 162.78,
         "as_of": "2026-12-29 16:00:00"
       },
-      "close": 162.74,
+      "close": 162.75,
       "prev_session_date": "2026-12-28",
       "prev_close": 162.69,
-      "change_pct": 0.03,
+      "change_pct": 0.04,
       "year_ago_date": "2025-12-29",
       "year_ago_close": 156.05,
       "yoy_pct": 4.29,
       "tolerance": 0.1,
       "match": true,
-      "status": "CONFIRMED \u2014 Twelve Data's 5pm rate 162.78 is within 0.1 of Yahoo's; print 162.74 (5pm New York)"
+      "status": "CONFIRMED \u2014 Twelve Data's 5pm rate 162.78 is within 0.1 of Yahoo's; print 162.75 (5pm New York)"
     },
     {
       "key": "agriculture",
