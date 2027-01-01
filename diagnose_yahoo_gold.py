@@ -1,83 +1,34 @@
 #!/usr/bin/env python3
-"""
-diagnose_yahoo_gold.py — one-off diagnostic, NOT part of the production
-verification job.
-
-Purpose: find Yahoo Finance's real symbol for spot gold. The previous
-guess, "XAUUSD=X", 404'd on the live run. Rather than guess again, this
-tests several plausible candidates directly against Yahoo's chart API
-(the same endpoint verify_indicators.py uses) from GitHub Actions, which
-has real internet access (unlike the sandbox this was written in, and
-unlike Claude's own WebFetch tool, which robots.txt blocks from this
-endpoint entirely — see the main script's docstring).
-
-GC=F (gold futures — the symbol already confirmed working) is included as
-a control, so a clean run should show at least one success.
-
-This does NOT touch data/latest.json and is not on any schedule — it only
-runs when triggered by hand from the Actions tab.
-"""
-
-import json
-import sys
-import time
-import urllib.request
-import urllib.error
+"""One-off diagnostic (test branch only): what Yahoo returns for gold by interval.
+Writes nothing."""
+import json, time, urllib.request, urllib.parse
 from datetime import datetime, timezone
-
-USER_AGENT = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-)
-
-CANDIDATES = ["GC=F", "XAU=X", "XAUUSD=X", "XAUUSD", "GOLD"]
-
-
-def check(symbol):
-    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=5d&interval=1d"
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+from zoneinfo import ZoneInfo
+NY = ZoneInfo("America/New_York")
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+def ep(*a): return int(datetime(*a, tzinfo=NY).timestamp())
+def get(sym, iv, a, b, pre="false"):
+    u = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}?period1={a}&period2={b}&interval={iv}&includePrePost={pre}"
     try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            raw = resp.read().decode("utf-8", errors="replace")
-    except urllib.error.HTTPError as exc:
-        print(f"{symbol:12s} HTTP ERROR {exc.code} ({exc.reason})")
-        return
-    except Exception as exc:  # noqa: BLE001 - diagnostic, report and move on
-        print(f"{symbol:12s} NETWORK ERROR ({type(exc).__name__}: {exc})")
-        return
-
-    try:
-        data = json.loads(raw)
-    except json.JSONDecodeError:
-        print(f"{symbol:12s} NON-JSON RESPONSE: {raw[:150]!r}")
-        return
-
-    result = data.get("chart", {}).get("result")
-    if not result:
-        err = data.get("chart", {}).get("error")
-        print(f"{symbol:12s} NO RESULT (error={err})")
-        return
-
-    result = result[0]
-    timestamps = result.get("timestamp") or []
-    closes = (result.get("indicators", {}).get("quote", [{}])[0] or {}).get("close") or []
-    for ts, close in zip(reversed(timestamps), reversed(closes)):
-        if close is not None:
-            as_of = datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%d")
-            long_name = result.get("meta", {}).get("longName") or result.get("meta", {}).get("shortName") or "?"
-            print(f"{symbol:12s} OK   close={close}  as_of={as_of}  name={long_name!r}")
-            return
-    print(f"{symbol:12s} OK-SHAPE but no non-null close in range")
-
-
-def main():
-    print("Yahoo Finance spot-gold symbol check — real answers only:\n")
-    for symbol in CANDIDATES:
-        check(symbol)
-        time.sleep(1)
-    print("\nDone. Paste this whole log block back to Claude.")
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+        r = urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": UA}), timeout=15)
+        d = json.loads(r.read())["chart"]
+    except urllib.error.HTTPError as e:
+        return f"HTTP {e.code} {e.read()[:160]!r}"
+    except Exception as e:
+        return f"ERR {e}"
+    if not d.get("result"): return f"no result {d.get('error')}"
+    x = d["result"][0]; m = x["meta"]; t = x.get("timestamp") or []
+    c = (x["indicators"]["quote"][0] or {}).get("close") or []
+    f = lambda s: datetime.fromtimestamp(s, NY).strftime("%d %H:%M")
+    full = [(f(s), v) for s, v in zip(t, c) if v is not None]
+    return (f"{m.get('shortName')} | bars {len(t)}, with price {len(full)} | last {full[-3:]} | market price {m.get('regularMarketPrice')} at "
+            f"{f(m['regularMarketTime']) if m.get('regularMarketTime') else None} | tz {m.get('exchangeTimezoneName')} | first trade {m.get('firstTradeDate')} | valid {m.get('validRanges')}")
+D = [("29 Dec", ep(2026,12,29,0), ep(2026,12,29,18)), ("30 Dec", ep(2026,12,30,0), ep(2026,12,30,18)), ("31 Dec", ep(2026,12,31,0), ep(2026,12,31,18))]
+for sym in ("GC=F", "GCG27.CMX", "GCJ27.CMX", "GCF27.CMX", "MGC=F", "SI=F", "BZH27.NYM", "CLG27.NYM"):
+    print("==", sym)
+    print("  1d 20 Dec-now:", get(sym, "1d", ep(2026,12,20,0), int(time.time())))
+    for n, a, b in D: print(f"  1h {n}:", get(sym, "1h", a, b)); time.sleep(.3)
+    if sym in ("GC=F", "GCG27.CMX", "CLG27.NYM"):
+        for iv in ("60m", "30m", "15m", "5m", "1m"): print(f"  {iv} 31 Dec:", get(sym, iv, *D[2][1:])); time.sleep(.3)
+        print("  1h 31 Dec pre/post:", get(sym, "1h", *D[2][1:], pre="true"))
+        print("  1h 28 Dec-now:", get(sym, "1h", ep(2026,12,28,0), int(time.time())))
