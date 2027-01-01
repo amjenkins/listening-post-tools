@@ -49,6 +49,23 @@ returned. If Yahoo lacks the previous session's close, the feed uses the one
 it recorded for that date in data/closes/; if there is none, prev_close is
 empty, never an older day's.
 
+What changed on 31 December 2026, and why
+----------------------------------------
+Brent, WTI and gold were read from Yahoo's front-month symbols (BZ=F, CL=F,
+GC=F). Yahoo decides which contract those stand for, changes it around expiry
+without saying so, and splices contracts together in the history. On 31
+December 2026 the Brent row compared March (90.26) with February's final
+settlement (87.03): 3.71%, where March against March was about 7%. WTI did the
+same on 20 to 22 December, when January gave way to February. Gold had no
+hourly prices at all under GC=F from 30 December, the day after the December
+contract's last trading day. Each futures row now names its contract itself,
+from the exchanges' expiry rules (`contract_for`), and asks Yahoo for that
+contract by its own symbol (for example BZH27.NYM). The close and the previous
+close are always the same contract. Only the year-ago close still comes from
+the front-month symbol, because an expired contract's own symbol is not
+expected to stay available. If the contract has no price, the row fails and
+says which contract; it never falls back to the front-month symbol.
+
 Sources: Yahoo Finance's chart API for every row. A second source where a
 like-for-like one is reachable: Twelve Data's hourly series at 5pm New York
 for EUR/USD and USD/JPY (Max's free key; it does not cover indices or
@@ -89,13 +106,19 @@ SETTLE_MINUTES = 20
 #   "index"   official close at 16:00 New York, from the daily bar for the date
 #   "futures" daily bar for the futures session that ends at 17:00 New York
 #             on the date (Globex/NYMEX/COMEX trading day)
+#   "futures_5pm"  that contract's price at 17:00 New York
 #   "fx"      the rate at 17:00 New York, from Yahoo's hourly bar 16:00-17:00
+# Rows with a "root" are futures: the contract comes from contract_for(), and
+# "yahoo" (the front-month symbol) is used only for the year-ago close.
 ROWS = [
     {"key": "sp500", "label": "S&P 500", "yahoo": "^GSPC", "kind": "index", "decimals": 2},
     {"key": "nasdaq_composite", "label": "Nasdaq Composite", "yahoo": "^IXIC", "kind": "index", "decimals": 2},
-    {"key": "brent_crude", "label": "Brent Crude (front-month futures)", "yahoo": "BZ=F", "kind": "futures", "decimals": 2},
-    {"key": "wti_crude", "label": "WTI Crude (front-month futures)", "yahoo": "CL=F", "kind": "futures", "decimals": 2},
-    {"key": "gold", "label": "Gold (COMEX futures, front-month, 5pm New York)", "yahoo": "GC=F", "kind": "futures_5pm", "decimals": 2},
+    {"key": "brent_crude", "label": "Brent Crude (front-month futures)", "yahoo": "BZ=F", "kind": "futures", "decimals": 2,
+     "root": "BZ", "exchange": "NYM"},
+    {"key": "wti_crude", "label": "WTI Crude (front-month futures)", "yahoo": "CL=F", "kind": "futures", "decimals": 2,
+     "root": "CL", "exchange": "NYM"},
+    {"key": "gold", "label": "Gold (COMEX futures, most active month, 5pm New York)", "yahoo": "GC=F", "kind": "futures_5pm", "decimals": 2,
+     "root": "GC", "exchange": "CMX"},
     # DXY's second source (added 19 December 2026, Max's yes): the index
     # computed from Twelve Data's 5pm rates with ICE's published formula.
     # Issues 88 to 94 left DXY out because no dated second close could be found.
@@ -269,9 +292,21 @@ def night_window(day):
     )
 
 
-def recorded_5pm(key, day):
+def stored_contract(r):
+    """The contract month a stored row is for, such as "Feb 27". Rows stored
+    before the contract was recorded carry it in Yahoo's name ("Gold Feb 27")."""
+    month = (r.get("contract") or {}).get("month")
+    if month:
+        return month
+    name = ((r.get("source_a") or {}).get("instrument") or {}).get("shortName") or ""
+    return " ".join(name.split()[-2:])
+
+
+def recorded_5pm(key, day, month):
     """(close, observed_at) for `day` from data/closes/<day>.json if that
-    figure was read on its session night, else None."""
+    figure is for contract `month` and was read on its session night, else
+    None. Each night the next contract's price is stored too, so the first
+    day on a new contract has a previous close from that same contract."""
     path = f"data/closes/{day.isoformat()}.json"
     try:
         with open(path, encoding="utf-8") as f:
@@ -280,9 +315,15 @@ def recorded_5pm(key, day):
         return None
     start, end = night_window(day)
     for r in stored.get("rows", []):
-        if r.get("key") != key or r.get("kind") != "futures_5pm" or r.get("close") is None:
+        if r.get("key") != key or r.get("kind") != "futures_5pm":
             continue
-        obs = (r.get("source_a") or {}).get("observed_at")
+        nxt = r.get("next_contract") or {}
+        if r.get("close") is not None and stored_contract(r) == month:
+            close, obs = r["close"], (r.get("source_a") or {}).get("observed_at")
+        elif nxt.get("close") is not None and nxt.get("month") == month:
+            close, obs = nxt["close"], nxt.get("observed_at")
+        else:
+            continue
         if not obs:
             return None
         try:
@@ -290,13 +331,13 @@ def recorded_5pm(key, day):
         except ValueError:
             return None
         if start <= obs_dt < end:
-            return r["close"], obs
+            return close, obs
     return None
 
 
-def recorded_row(key, day):
+def recorded_row(key, day, month=None):
     """The row the feed stored for `day` in data/closes/, if it has a finished
-    close, else None."""
+    close (and, for futures, is for contract `month`), else None."""
     try:
         with open(f"data/closes/{day.isoformat()}.json", encoding="utf-8") as f:
             stored = json.load(f)
@@ -304,18 +345,21 @@ def recorded_row(key, day):
         return None
     for r in stored.get("rows", []):
         if r.get("key") == key and r.get("close") is not None and r.get("session_complete"):
+            if month and stored_contract(r) != month:
+                return None
             return r
     return None
 
 
-def futures_5pm_price(symbol, key, day, now_utc):
-    """(close, observed_at or None, how) for `day`'s 5pm New York price.
+def futures_5pm_price(contract, key, day, now_utc):
+    """(close, observed_at or None, how) for the contract's 5pm New York price
+    on `day`.
     A figure recorded on the session night wins; otherwise Yahoo is read,
     and a read made after that night may hold the settlement."""
-    rec = recorded_5pm(key, day)
+    rec = recorded_5pm(key, day, contract["month"])
     if rec:
         return rec[0], rec[1], "recorded on the session night"
-    close, _bar = fx_close_at_5pm(symbol, day)
+    close, _bar = fx_close_at_5pm(contract["symbol"], day)
     start, end = night_window(day)
     if start <= now_utc < end:
         return close, now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"), "read on the session night"
@@ -385,6 +429,98 @@ def year_ago(day):
         return day.replace(year=day.year - 1)
     except ValueError:  # 29 February
         return day.replace(year=day.year - 1, day=28)
+
+
+# ---------------------------------------------------------------------------
+# Futures contracts
+# ---------------------------------------------------------------------------
+
+MONTH_CODES = "FGHJKMNQUVXZ"  # January to December
+MONTH_NAMES = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+
+# Gold trades mainly in these months; the others are thin.
+GOLD_MONTHS = (2, 4, 6, 8, 12)
+
+
+def business_days_back(day, n, is_open=is_session):
+    """The n-th business day before `day` (not counting `day`)."""
+    while n:
+        day -= timedelta(days=1)
+        if is_open(day):
+            n -= 1
+    return day
+
+
+def month_before(year, month, n=1):
+    m = year * 12 + (month - 1) - n
+    return m // 12, m % 12 + 1
+
+
+def last_business_day(year, month, is_open=is_session):
+    first_next = date(year + month // 12, month % 12 + 1, 1)
+    return business_days_back(first_next, 1, is_open)
+
+
+def london_open(day):
+    """London business days, as far as month ends need them: the New York
+    calendar, and England's August bank holiday (the month's last Monday)."""
+    return is_session(day) and not (day.month == 8 and day.weekday() == 0 and day.day > 24)
+
+
+def brent_last_day(year, month):
+    """ICE Brent, and NYMEX's BZ with it (ICE product 219; NYMEX rule 698102.E):
+    the last London business day of the second month before the contract month,
+    or the one before that if it is the last business day before New Year's Day.
+    So February 2027 ended on Wednesday 30 December 2026."""
+    y, m = month_before(year, month, 2)
+    day = last_business_day(y, m, london_open)
+    return business_days_back(day, 1, london_open) if m == 12 else day
+
+
+def wti_last_day(year, month):
+    """NYMEX rule 200102.F: the third business day before the 25th of the month
+    before the contract month; if the 25th is not a business day, counted back
+    from the last business day before it."""
+    y, m = month_before(year, month)
+    return business_days_back(session_on_or_before(date(y, m, 25)), 3)
+
+
+def gold_first_notice(year, month):
+    """The last business day of the month before delivery. By then trading has
+    moved to the next active month."""
+    return last_business_day(*month_before(year, month))
+
+
+def contract_for(root, exchange, session, skip=0):
+    """The contract a row follows on `session`, and its Yahoo symbol.
+    Brent: the front month, through its last trading day.
+    WTI: the front month, until the day before its last trading day; on the
+    last day trading is already in the next month.
+    Gold: the active month, until the day before its first notice day.
+    `skip`=1 gives the contract after that one."""
+    year, month = session.year, session.month
+    while True:
+        if root == "BZ":
+            end = brent_last_day(year, month)
+            good = session <= end
+        elif root == "CL":
+            end = wti_last_day(year, month)
+            good = session < end
+        elif root == "GC":
+            end = gold_first_notice(year, month)
+            good = month in GOLD_MONTHS and session < end
+        else:
+            raise ValueError(f"no contract rule for {root}")
+        if good:
+            if not skip:
+                break
+            skip -= 1
+        year, month = month_before(year, month, -1)
+    return {
+        "symbol": f"{root}{MONTH_CODES[month - 1]}{year % 100:02d}.{exchange}",
+        "month": f"{MONTH_NAMES[month - 1]} {year % 100:02d}",
+        ("first_notice_day" if root == "GC" else "last_trading_day"): end.isoformat(),
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -523,6 +659,14 @@ def build_row(row, session, now_utc, log):
     # The two comparison dates come from the calendar, the same for every row.
     prev_day = previous_session(session)
     ya_day = session_on_or_before(year_ago(session))
+    contract = None
+    same_basis = True
+    if row.get("root"):
+        contract = contract_for(row["root"], row["exchange"], session)
+        front, sym = sym, contract["symbol"]
+        out["contract"] = contract
+        out["source_a"]["symbol"] = sym
+        out["source_a"]["year_ago_symbol"] = front
     try:
         if kind == "etf":
             meta, close_s, adj_s = etf_daily(sym, ya_day - timedelta(days=7), session)
@@ -547,7 +691,8 @@ def build_row(row, session, now_utc, log):
                        f"{prev_close} (adj {out['adjusted']['prev']}); year-ago {ya_day}: {ya_close} "
                        f"(adj {out['adjusted']['year_ago']})")
         elif kind in ("index", "futures"):
-            meta, bars, series = daily_series(sym, kind, ya_day - timedelta(days=7), session)
+            first = prev_day if contract else ya_day
+            meta, bars, series = daily_series(sym, kind, first - timedelta(days=7), session)
             out["source_a"]["instrument"] = {
                 k: meta.get(k) for k in ("shortName", "longName", "exchangeName", "instrumentType", "currency")
                 if meta.get(k) is not None
@@ -560,7 +705,15 @@ def build_row(row, session, now_utc, log):
                 raise ValueError(f"yahoo {sym}: no daily bar for {session}")
             close = series[session]
             prev_close = series.get(prev_day)
-            ya_close = series.get(ya_day)
+            if contract:
+                ya_close = None
+                try:
+                    ya_close = daily_series(front, kind, ya_day - timedelta(days=7), ya_day)[2].get(ya_day)
+                except ValueError as exc:
+                    log.append(f"  {front} year-ago session: {exc}")
+                log.append(f"  {sym} {session}: {close}; prev {prev_day}: {prev_close}; year-ago {ya_day} ({front}): {ya_close}")
+            else:
+                ya_close = series.get(ya_day)
             out["source_a"]["close_time"] = (
                 "16:00 New York" if kind == "index" else "futures trading day ending 17:00 New York"
             )
@@ -568,7 +721,7 @@ def build_row(row, session, now_utc, log):
             to_5pm = bool(row.get("twelvedata"))
             close, bar_ny, meta = fx_close_at_5pm(sym, session, want_meta=True, to_5pm=to_5pm)
             if kind == "futures_5pm":
-                close, observed_at, how = futures_5pm_price(sym, row["key"], session, now_utc)
+                close, observed_at, how = futures_5pm_price(contract, row["key"], session, now_utc)
                 out["source_a"]["observed_at"] = observed_at
                 out["source_a"]["how"] = how
                 out["source_a"]["instrument"] = {
@@ -593,26 +746,38 @@ def build_row(row, session, now_utc, log):
             prev_close = ya_close = None
             try:
                 if kind == "futures_5pm":
-                    prev_close, _obs, prev_how = futures_5pm_price(sym, row["key"], prev_day, now_utc)
+                    prev_close, prev_obs, prev_how = futures_5pm_price(contract, row["key"], prev_day, now_utc)
                     out["source_a"]["prev_how"] = prev_how
+                    # A 5pm price and a figure that may be the settlement are
+                    # different things: no Change between them.
+                    same_basis = bool(out["source_a"]["observed_at"]) == bool(prev_obs)
                 else:
                     prev_close, _ = fx_close_at_5pm(sym, prev_day, to_5pm=to_5pm)
             except ValueError as exc:
                 log.append(f"  {sym} previous session: {exc}")
             try:
-                ya_close, _ = fx_close_at_5pm(sym, ya_day, to_5pm=to_5pm)
+                ya_close, _ = fx_close_at_5pm(front if contract else sym, ya_day, to_5pm=to_5pm)
             except ValueError as exc:
                 log.append(f"  {sym} year-ago session: {exc}")
+            if kind == "futures_5pm":
+                nxt = contract_for(row["root"], row["exchange"], session, skip=1)
+                try:
+                    n_close, n_obs, _how = futures_5pm_price(nxt, row["key"], session, now_utc)
+                    out["next_contract"] = {**nxt, "close": round(n_close, dp), "observed_at": n_obs}
+                except ValueError as exc:
+                    log.append(f"  {nxt['symbol']} next contract: {exc}")
             log.append(f"  {sym} 5pm NY {session}: {close}; prev {prev_day}: {prev_close}; year-ago {ya_day}: {ya_close}")
 
         # Yahoo can lack the previous session's close for a few hours. Use the
         # one this feed recorded for that date. Not for oil: its recorded
         # figure can be the last trade rather than the settlement.
         if prev_close is None and kind != "futures":
-            rec = recorded_row(row["key"], prev_day)
+            rec = recorded_row(row["key"], prev_day, contract and contract["month"])
             if rec:
                 prev_close = rec["close"]
                 out["source_a"]["prev_how"] = "recorded by this feed; Yahoo had no close for that date"
+                if kind == "futures_5pm":
+                    same_basis = bool(out["source_a"]["observed_at"]) == bool((rec.get("source_a") or {}).get("observed_at"))
                 if kind == "etf":
                     # Adjusted by the same factor as the days either side. If
                     # those differ, a distribution fell in between: leave it.
@@ -627,7 +792,7 @@ def build_row(row, session, now_utc, log):
         out["close"] = round(close, dp)
         out["prev_session_date"] = prev_day.isoformat()
         out["prev_close"] = round(prev_close, dp) if prev_close is not None else None
-        out["change_pct"] = pct(close, prev_close)
+        out["change_pct"] = pct(close, prev_close) if same_basis else None
         out["year_ago_date"] = ya_day.isoformat()
         out["year_ago_close"] = round(ya_close, dp) if ya_close is not None else None
         out["yoy_pct"] = pct(close, ya_close)
@@ -752,7 +917,7 @@ def main():
         built = build_row(row, session, now_utc, log)
         if built["close"] is None:
             # A later run must not wipe a close already recorded for this session.
-            kept = recorded_row(row["key"], session)
+            kept = recorded_row(row["key"], session, (built.get("contract") or {}).get("month"))
             if kept:
                 log.append(f"  {row['yahoo']}: kept the close recorded earlier ({built['source_a'].get('error')})")
                 built = kept
