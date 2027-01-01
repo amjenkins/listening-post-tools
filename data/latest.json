@@ -1,5 +1,5 @@
 {
-  "generated_at": "2027-01-01T01:56:57Z",
+  "generated_at": "2027-01-01T03:42:21Z",
   "session_date": "2026-12-31",
   "session_rule": "The last US equity session that had closed (4pm New York plus 20 minutes) when this ran.",
   "note": "Each row is that instrument's close for session_date as defined in close_definition, never the latest price. Print a row only if session_complete is true. change_pct is against prev_close on prev_session_date; yoy_pct against year_ago_close on year_ago_date.",
@@ -84,10 +84,11 @@
       "session_complete": true,
       "source_a": {
         "name": "Yahoo Finance",
-        "symbol": "BZ=F",
+        "symbol": "BZH27.NYM",
+        "year_ago_symbol": "BZ=F",
         "instrument": {
           "shortName": "Brent Crude Oil Last Day Financ",
-          "longName": "Brent Crude Oil Last Day Financial Futures",
+          "longName": "Brent Crude Oil Last Day Financ",
           "exchangeName": "NYM",
           "instrumentType": "FUTURE",
           "currency": "USD"
@@ -99,10 +100,15 @@
       "source_b": {
         "name": "none"
       },
+      "contract": {
+        "symbol": "BZH27.NYM",
+        "month": "Mar 27",
+        "last_trading_day": "2027-01-29"
+      },
       "close": 90.26,
       "prev_session_date": "2026-12-30",
-      "prev_close": 87.03,
-      "change_pct": 3.71,
+      "prev_close": 84.32,
+      "change_pct": 7.04,
       "year_ago_date": "2025-12-31",
       "year_ago_close": 60.85,
       "yoy_pct": 48.33,
@@ -119,9 +125,11 @@
       "session_complete": true,
       "source_a": {
         "name": "Yahoo Finance",
-        "symbol": "CL=F",
+        "symbol": "CLG27.NYM",
+        "year_ago_symbol": "CL=F",
         "instrument": {
           "shortName": "Crude Oil Feb 27",
+          "longName": "Crude Oil Feb 27",
           "exchangeName": "NYM",
           "instrumentType": "FUTURE",
           "currency": "USD"
@@ -132,6 +140,11 @@
       },
       "source_b": {
         "name": "none"
+      },
+      "contract": {
+        "symbol": "CLG27.NYM",
+        "month": "Feb 27",
+        "last_trading_day": "2027-01-20"
       },
       "close": 80.64,
       "prev_session_date": "2026-12-30",
@@ -145,23 +158,55 @@
     },
     {
       "key": "gold",
-      "label": "Gold (COMEX futures, front-month, 5pm New York)",
+      "label": "Gold (COMEX futures, most active month, 5pm New York)",
       "decimals": 2,
       "kind": "futures_5pm",
-      "close_definition": "Price at 5pm New York on the session date, when COMEX trading pauses for the day (close of Yahoo's 4pm-5pm hourly bar). Not the 1:30pm settlement.",
+      "close_definition": "Price at 5pm New York on the session date, when COMEX trading pauses for the day (the contract's last trade of that session, with Yahoo's time stamp). Not the 1:30pm settlement. Yahoo keeps no 5pm price for a year earlier, so year_ago_close is that day's settlement.",
       "session_date": "2026-12-31",
       "session_complete": true,
       "source_a": {
         "name": "Yahoo Finance",
-        "symbol": "GC=F",
-        "error": "yahoo GC=F: no hourly bar before 5pm New York on 2026-12-31"
+        "symbol": "GCG27.CMX",
+        "year_ago_symbol": "GC=F",
+        "observed_at": "2027-01-01T03:42:21Z",
+        "how": "last trade of the session, at 16:59 New York, read on the session night",
+        "instrument": {
+          "shortName": "Gold Feb 27",
+          "longName": "Gold Feb 27",
+          "exchangeName": "CMX",
+          "instrumentType": "FUTURE",
+          "currency": "USD"
+        },
+        "close_time": "16:59 New York",
+        "prev_how": "the settlement, from Yahoo's daily bar; no 5pm price was recorded",
+        "year_ago_how": "the settlement, from Yahoo's daily bar",
+        "value": 3588.9,
+        "as_of": "2026-12-31"
       },
       "source_b": {
         "name": "none"
       },
-      "close": null,
+      "contract": {
+        "symbol": "GCG27.CMX",
+        "month": "Feb 27",
+        "first_notice_day": "2027-01-29"
+      },
+      "next_contract": {
+        "symbol": "GCJ27.CMX",
+        "month": "Apr 27",
+        "first_notice_day": "2027-03-31",
+        "close": 3618.1,
+        "observed_at": "2027-01-01T03:42:21Z"
+      },
+      "close": 3588.9,
+      "prev_session_date": "2026-12-30",
+      "prev_close": 3533.6,
+      "change_pct": null,
+      "year_ago_date": "2025-12-31",
+      "year_ago_close": 4341.1,
+      "yoy_pct": -17.33,
       "match": null,
-      "status": "FAILED \u2014 no figure for 2026-12-31 (yahoo GC=F: no hourly bar before 5pm New York on 2026-12-31)"
+      "status": "5PM NEW YORK PRICE \u2014 print this; add the 1:30pm settlement from a published report as the second figure where found"
     },
     {
       "key": "dxy",
