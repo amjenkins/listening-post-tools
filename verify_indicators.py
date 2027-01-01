@@ -56,15 +56,21 @@ GC=F). Yahoo decides which contract those stand for, changes it around expiry
 without saying so, and splices contracts together in the history. On 31
 December 2026 the Brent row compared March (90.26) with February's final
 settlement (87.03): 3.71%, where March against March was about 7%. WTI did the
-same on 20 to 22 December, when January gave way to February. Gold had no
-hourly prices at all under GC=F from 30 December, the day after the December
-contract's last trading day. Each futures row now names its contract itself,
+same on 20 to 22 December, when January gave way to February. Each futures row
+now names its contract itself,
 from the exchanges' expiry rules (`contract_for`), and asks Yahoo for that
 contract by its own symbol (for example BZH27.NYM). The close and the previous
 close are always the same contract. Only the year-ago close still comes from
 the front-month symbol, because an expired contract's own symbol is not
 expected to stay available. If the contract has no price, the row fails and
 says which contract; it never falls back to the front-month symbol.
+
+Gold had a different fault. Its 5pm price came from Yahoo's hourly bars, and
+by 30 December Yahoo no longer returned bars shorter than a day for any
+futures contract (tested 31 December on gold, silver, Brent and WTI: none at
+1h, 30m, 15m, 5m or 1m). Gold now reads the contract's last trade with its
+time stamp, which Yahoo sends with the daily series. Between 5pm and the 6pm
+reopening that is the 5pm price, and the time stamp shows it.
 
 Sources: Yahoo Finance's chart API for every row. A second source where a
 like-for-like one is reachable: Twelve Data's hourly series at 5pm New York
@@ -145,8 +151,8 @@ CLOSE_DEFINITION = {
     # midnight Chicago time (1am New York), and Yahoo's daily bar takes the
     # settlement only overnight, so no free source has the 1:30pm settlement
     # by the 5:48pm build. The 5pm price is final when trading pauses at 5pm,
-    # and an hourly bar is never rewritten, so a later run gives the same figure.
-    "futures_5pm": "Price at 5pm New York on the session date, when COMEX trading pauses for the day (close of Yahoo's 4pm-5pm hourly bar). Not the 1:30pm settlement.",
+    # and the feed keeps the one it reads that evening.
+    "futures_5pm": "Price at 5pm New York on the session date, when COMEX trading pauses for the day (the contract's last trade of that session, with Yahoo's time stamp). Not the 1:30pm settlement. Yahoo keeps no 5pm price for a year earlier, so year_ago_close is that day's settlement.",
 }
 
 TWELVE_DATA_API_KEY = os.environ.get("TWELVE_DATA_API_KEY", "")
@@ -255,16 +261,16 @@ def etf_daily(symbol, first_day, last_day):
     return result.get("meta") or {}, close_s, adj_s
 
 
-def fx_close_at_5pm(symbol, day, want_meta=False, to_5pm=False):
+def fx_close_at_5pm(symbol, day, to_5pm=False):
     """(close, bar_start_ny) of the hourly bar that ends at 5pm New York on
     `day`, or the last hourly bar before 5pm if that one is missing.
-    With want_meta, (close, bar_start_ny, meta). With to_5pm, for currencies,
+    With to_5pm, for currencies,
     which trade through 5pm on every session, a missing 4pm-5pm bar is an
     error: Yahoo can lack the last hours for a while (24 December 2026, 7:33pm:
     the newest bar ended at 3pm), and an earlier hour is not the 5pm rate."""
     start = datetime.combine(day, dtime(0, 0), NY)
     end = datetime.combine(day, dtime(18, 0), NY)
-    meta, bars = yahoo_chart(symbol, start, end, "1h")
+    _meta, bars = yahoo_chart(symbol, start, end, "1h")
     cutoff = datetime.combine(day, dtime(17, 0), NY)
     best = None
     for start_utc, close in bars:
@@ -275,7 +281,7 @@ def fx_close_at_5pm(symbol, day, want_meta=False, to_5pm=False):
         raise ValueError(f"yahoo {symbol}: no hourly bar before 5pm New York on {day}")
     if to_5pm and best[1].time() < dtime(16, 0):
         raise ValueError(f"yahoo {symbol}: no 4pm-5pm bar on {day}; the last starts at {best[1]:%H:%M}")
-    return (best[0], best[1], meta) if want_meta else best
+    return best
 
 
 def night_window(day):
@@ -352,18 +358,33 @@ def recorded_row(key, day, month=None):
 
 
 def futures_5pm_price(contract, key, day, now_utc):
-    """(close, observed_at or None, how) for the contract's 5pm New York price
-    on `day`.
-    A figure recorded on the session night wins; otherwise Yahoo is read,
-    and a read made after that night may hold the settlement."""
+    """One contract's 5pm New York price on `day`, as a dict: close, basis,
+    observed_at, how, close_time, meta.
+    basis "5pm": recorded on the session night, or read now as the last trade
+    while its time stamp still falls in `day`'s session (trading reopens at
+    6pm, and the last trade then belongs to the next session).
+    basis "settlement": Yahoo's daily bar, read after 6am the next morning.
+    basis "unclear": the daily bar read in between, when it can be either."""
     rec = recorded_5pm(key, day, contract["month"])
     if rec:
-        return rec[0], rec[1], "recorded on the session night"
-    close, _bar = fx_close_at_5pm(contract["symbol"], day)
+        return {"close": rec[0], "basis": "5pm", "observed_at": rec[1], "how": "recorded on the session night",
+                "close_time": None, "meta": None}
+    meta, _bars, series = daily_series(contract["symbol"], "futures", day - timedelta(days=7), day)
+    price, stamp = meta.get("regularMarketPrice"), meta.get("regularMarketTime")
     start, end = night_window(day)
-    if start <= now_utc < end:
-        return close, now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"), "read on the session night"
-    return close, None, "read after the session night (may be the settlement)"
+    if price is not None and stamp and start <= now_utc < end:
+        traded = datetime.fromtimestamp(stamp, tz=timezone.utc).astimezone(NY)
+        if traded.date() == day and traded <= datetime.combine(day, dtime(17, 1), NY):
+            return {"close": float(price), "basis": "5pm", "observed_at": now_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    "how": f"last trade of the session, at {traded:%H:%M} New York, read on the session night",
+                    "close_time": f"{traded:%H:%M} New York", "meta": meta}
+    if day not in series:
+        raise ValueError(f"yahoo {contract['symbol']}: no 5pm price and no daily bar for {day}")
+    settled = now_utc >= datetime.combine(day + timedelta(days=1), dtime(6, 0), NY).astimezone(timezone.utc)
+    return {"close": series[day], "basis": "settlement" if settled else "unclear", "observed_at": None,
+            "how": "the settlement, from Yahoo's daily bar; no 5pm price was recorded" if settled
+            else "Yahoo's daily bar, read after trading reopened; 5pm price or settlement",
+            "close_time": None, "meta": meta}
 
 
 # ---------------------------------------------------------------------------
@@ -717,67 +738,69 @@ def build_row(row, session, now_utc, log):
             out["source_a"]["close_time"] = (
                 "16:00 New York" if kind == "index" else "futures trading day ending 17:00 New York"
             )
-        else:
-            to_5pm = bool(row.get("twelvedata"))
-            close, bar_ny, meta = fx_close_at_5pm(sym, session, want_meta=True, to_5pm=to_5pm)
-            if kind == "futures_5pm":
-                close, observed_at, how = futures_5pm_price(contract, row["key"], session, now_utc)
-                out["source_a"]["observed_at"] = observed_at
-                out["source_a"]["how"] = how
-                out["source_a"]["instrument"] = {
-                    k: meta.get(k) for k in ("shortName", "longName", "exchangeName", "instrumentType", "currency")
-                    if meta.get(k) is not None
-                }
-            out["source_a"]["close_time"] = f"{(bar_ny + timedelta(hours=1)):%H:%M} New York"
-            if kind == "futures_5pm":
-                # Log the afternoon's bars so a figure can be traced.
-                d0 = datetime.combine(session, dtime(14, 0), NY)
-                d1 = datetime.combine(session, dtime(18, 0), NY)
-                for iv in ("1h", "5m"):
-                    try:
-                        m2, b2 = yahoo_chart(sym, d0, d1, iv)
-                        tail = b2 if iv == "1h" else b2[-4:]
-                        log.append(f"  {sym} {iv} bars {session}: " + ", ".join(
-                            f"{t.astimezone(NY):%H:%M} {c}" for t, c in tail)
-                            + f" | regularMarketPrice {m2.get('regularMarketPrice')}"
-                            + f" at {m2.get('regularMarketTime')}")
-                    except Exception as exc:  # noqa: BLE001
-                        log.append(f"  {sym} {iv} bars {session}: error {exc}")
+        elif kind == "futures_5pm":
+            now_p = futures_5pm_price(contract, row["key"], session, now_utc)
+            close = now_p["close"]
+            meta = now_p["meta"] or daily_series(sym, "futures", session - timedelta(days=7), session)[0]
+            out["source_a"]["observed_at"] = now_p["observed_at"]
+            out["source_a"]["how"] = now_p["how"]
+            out["source_a"]["instrument"] = {
+                k: meta.get(k) for k in ("shortName", "longName", "exchangeName", "instrumentType", "currency")
+                if meta.get(k) is not None
+            }
+            if now_p["close_time"]:
+                out["source_a"]["close_time"] = now_p["close_time"]
             prev_close = ya_close = None
             try:
-                if kind == "futures_5pm":
-                    prev_close, prev_obs, prev_how = futures_5pm_price(contract, row["key"], prev_day, now_utc)
-                    out["source_a"]["prev_how"] = prev_how
-                    # A 5pm price and a figure that may be the settlement are
-                    # different things: no Change between them.
-                    same_basis = bool(out["source_a"]["observed_at"]) == bool(prev_obs)
-                else:
-                    prev_close, _ = fx_close_at_5pm(sym, prev_day, to_5pm=to_5pm)
+                prev_p = futures_5pm_price(contract, row["key"], prev_day, now_utc)
+                prev_close = prev_p["close"]
+                out["source_a"]["prev_how"] = prev_p["how"]
+                # Change compares a 5pm price with a 5pm price, or a
+                # settlement with a settlement, never one with the other.
+                same_basis = now_p["basis"] == prev_p["basis"] != "unclear"
             except ValueError as exc:
                 log.append(f"  {sym} previous session: {exc}")
             try:
-                ya_close, _ = fx_close_at_5pm(front if contract else sym, ya_day, to_5pm=to_5pm)
+                ya_close = daily_series(front, "futures", ya_day - timedelta(days=7), ya_day)[2].get(ya_day)
+                out["source_a"]["year_ago_how"] = "the settlement, from Yahoo's daily bar"
+            except ValueError as exc:
+                log.append(f"  {front} year-ago session: {exc}")
+            # Kept so that the first day on the next contract has a previous
+            # 5pm price from that same contract.
+            nxt = contract_for(row["root"], row["exchange"], session, skip=1)
+            try:
+                nxt_p = futures_5pm_price(nxt, row["key"], session, now_utc)
+                if nxt_p["basis"] == "5pm":
+                    out["next_contract"] = {**nxt, "close": round(nxt_p["close"], dp), "observed_at": nxt_p["observed_at"]}
+            except ValueError as exc:
+                log.append(f"  {nxt['symbol']} next contract: {exc}")
+            log.append(f"  {sym} {session}: {close} ({now_p['how']}); prev {prev_day}: {prev_close} "
+                       f"({out['source_a'].get('prev_how')}); year-ago {ya_day} ({front}): {ya_close}; "
+                       f"last trade {meta.get('regularMarketPrice')} at {meta.get('regularMarketTime')}")
+        else:
+            to_5pm = bool(row.get("twelvedata"))
+            close, bar_ny = fx_close_at_5pm(sym, session, to_5pm=to_5pm)
+            out["source_a"]["close_time"] = f"{(bar_ny + timedelta(hours=1)):%H:%M} New York"
+            prev_close = ya_close = None
+            try:
+                prev_close, _ = fx_close_at_5pm(sym, prev_day, to_5pm=to_5pm)
+            except ValueError as exc:
+                log.append(f"  {sym} previous session: {exc}")
+            try:
+                ya_close, _ = fx_close_at_5pm(sym, ya_day, to_5pm=to_5pm)
             except ValueError as exc:
                 log.append(f"  {sym} year-ago session: {exc}")
-            if kind == "futures_5pm":
-                nxt = contract_for(row["root"], row["exchange"], session, skip=1)
-                try:
-                    n_close, n_obs, _how = futures_5pm_price(nxt, row["key"], session, now_utc)
-                    out["next_contract"] = {**nxt, "close": round(n_close, dp), "observed_at": n_obs}
-                except ValueError as exc:
-                    log.append(f"  {nxt['symbol']} next contract: {exc}")
             log.append(f"  {sym} 5pm NY {session}: {close}; prev {prev_day}: {prev_close}; year-ago {ya_day}: {ya_close}")
 
         # Yahoo can lack the previous session's close for a few hours. Use the
         # one this feed recorded for that date. Not for oil: its recorded
-        # figure can be the last trade rather than the settlement.
-        if prev_close is None and kind != "futures":
-            rec = recorded_row(row["key"], prev_day, contract and contract["month"])
+        # figure can be the last trade rather than the settlement. Gold looks up
+        # its own recorded 5pm price above.
+        if prev_close is None and not contract:
+            rec = recorded_row(row["key"], prev_day)
             if rec:
                 prev_close = rec["close"]
                 out["source_a"]["prev_how"] = "recorded by this feed; Yahoo had no close for that date"
-                if kind == "futures_5pm":
-                    same_basis = bool(out["source_a"]["observed_at"]) == bool((rec.get("source_a") or {}).get("observed_at"))
                 if kind == "etf":
                     # Adjusted by the same factor as the days either side. If
                     # those differ, a distribution fell in between: leave it.
@@ -894,7 +917,7 @@ def build_row(row, session, now_utc, log):
             (
                 "5PM NEW YORK PRICE — print this; add the 1:30pm settlement from a published report as the second figure where found"
                 if out["source_a"].get("observed_at")
-                else "5PM PRICE NOT RECORDED ON THE SESSION NIGHT — Yahoo may now show the settlement; do not print this as the 5pm price"
+                else "5PM PRICE NOT RECORDED ON THE SESSION NIGHT — close is " + str(out["source_a"].get("how")) + "; do not print this as the 5pm price"
             )
             if kind == "futures_5pm"
             else "SINGLE-SOURCE (Yahoo) — add a dated published close as the second figure"
